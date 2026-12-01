@@ -1,0 +1,102 @@
+
+
+const regionFilter = document.getElementById("regionFilter");
+const sortBy = document.getElementById("sortBy");
+
+// ---------- 1. Fill region dropdown ----------
+const regions = [...new Set(HOSPITALS.map(h => h.region))];
+regionFilter.innerHTML = '<option value="all">All regions</option>' +
+  regions.map(r => `<option value="${r}">${r}</option>`).join("");
+
+// ---------- 2. Bar chart (updated when filters change) ----------
+const aeChart = new Chart(document.getElementById("aeChart"), {
+  type: "bar",
+  data: {
+    labels: [],
+    datasets: [{
+      label: "A&E wait (mins)",
+      data: [],
+      backgroundColor: [],
+      borderRadius: 6
+    }]
+  },
+  options: {
+    indexAxis: "y", // horizontal bars
+    plugins: { legend: { display: false } },
+    scales: { x: { beginAtZero: true } }
+  }
+});
+
+// ---------- 3. Line chart: busiest hours (simulated) ----------
+new Chart(document.getElementById("hourChart"), {
+  type: "line",
+  data: {
+    labels: ["6am", "8am", "10am", "12pm", "2pm", "4pm", "6pm", "8pm", "10pm"],
+    datasets: [{
+      label: "Avg. wait (mins)",
+      data: [95, 110, 140, 165, 175, 190, 220, 235, 200],
+      borderColor: "#0b7a75",
+      backgroundColor: "rgba(11, 122, 117, 0.15)",
+      fill: true,
+      tension: 0.4
+    }]
+  },
+  options: { plugins: { legend: { display: false } } }
+});
+
+// ---------- 4. Update page ----------
+function barColour(minutes) {
+  if (minutes < 150) return "#198754"; // green
+  if (minutes < 210) return "#ffc107"; // amber
+  return "#dc3545";                    // red
+}
+
+function average(list, key) {
+  return Math.round(list.reduce((sum, h) => sum + h[key], 0) / list.length);
+}
+
+function updatePage() {
+  // Filter
+  let list = HOSPITALS.filter(h => regionFilter.value === "all" || h.region === regionFilter.value);
+
+  // Sort
+  if (sortBy.value === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else list.sort((a, b) => a[sortBy.value] - b[sortBy.value]);
+
+  // Summary
+  document.getElementById("sumAE").textContent = average(list, "ae") + " mins";
+  document.getElementById("sumOut").textContent = average(list, "outpatient") + " weeks";
+  document.getElementById("sumBeds").textContent = average(list, "beds") + "%";
+
+  const best = [...list].sort((a, b) => a.ae - b.ae)[0];
+  document.getElementById("bestHospital").innerHTML =
+    `<i class="bi bi-trophy"></i> Shortest A&amp;E wait: <b>${best.name}</b> (${best.ae} mins)`;
+
+  // Table
+  document.getElementById("hospitalTable").innerHTML = list.map(h => `
+    <tr>
+      <td class="fw-semibold">${h.name}</td>
+      <td>${h.city}</td>
+      <td>${h.ae} mins</td>
+      <td>${waitBadge(h.ae)}</td>
+      <td>${h.outpatient} weeks</td>
+      <td>
+        <div class="progress" style="height: 8px;">
+          <div class="progress-bar ${h.beds > 94 ? "bg-danger" : "bg-success"}" style="width: ${h.beds}%"></div>
+        </div>
+        <small>${h.beds}%</small>
+      </td>
+    </tr>
+  `).join("");
+
+  // Chart
+  aeChart.data.labels = list.map(h => h.name);
+  aeChart.data.datasets[0].data = list.map(h => h.ae);
+  aeChart.data.datasets[0].backgroundColor = list.map(h => barColour(h.ae));
+  aeChart.update();
+}
+
+regionFilter.addEventListener("change", updatePage);
+sortBy.addEventListener("change", updatePage);
+
+updatePage();

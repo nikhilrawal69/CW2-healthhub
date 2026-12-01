@@ -1,0 +1,80 @@
+
+const searchBox = document.getElementById("dirSearch");
+const cityFilter = document.getElementById("cityFilter");
+let selectedType = "All";
+
+// Icon and colour for each service type
+const TYPE_STYLE = {
+  "GP":            { icon: "bi-person-badge",  color: "#0b7a75" },
+  "Pharmacy":      { icon: "bi-capsule",       color: "#3b82f6" },
+  "Dentist":       { icon: "bi-emoji-smile",   color: "#f59e0b" },
+  "Hospital":      { icon: "bi-hospital",      color: "#ef4444" },
+  "Mental Health": { icon: "bi-heart",         color: "#8b5cf6" }
+};
+
+// ---------- 1. City dropdown ----------
+const cities = [...new Set(SERVICES.map(s => s.city))].sort();
+cityFilter.innerHTML = '<option value="all">All cities</option>' +
+  cities.map(c => `<option value="${c}">${c}</option>`).join("");
+
+// ---------- 2. Type filter buttons ----------
+const types = ["All", ...Object.keys(TYPE_STYLE)];
+document.getElementById("typeButtons").innerHTML = types.map(t =>
+  `<button class="btn btn-sm btn-outline-brand me-1 mb-1 type-btn" data-type="${t}">${t}</button>`).join("");
+
+document.querySelectorAll(".type-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    selectedType = btn.dataset.type;
+    showServices();
+  });
+});
+
+// ---------- 3. Read search from URL (from home page) ----------
+const params = new URLSearchParams(window.location.search);
+if (params.get("q")) searchBox.value = params.get("q");
+if (params.get("type")) selectedType = params.get("type");
+
+// ---------- 4. Show matching services ----------
+function showServices() {
+  const text = searchBox.value.toLowerCase().trim();
+
+  const results = SERVICES.filter(s => {
+    const matchText = (s.name + " " + s.address + " " + s.type).toLowerCase().includes(text);
+    const matchType = selectedType === "All" || s.type === selectedType;
+    const matchCity = cityFilter.value === "all" || s.city === cityFilter.value;
+    return matchText && matchType && matchCity;
+  });
+
+  // Highlight the active type button
+  document.querySelectorAll(".type-btn").forEach(btn => {
+    btn.classList.toggle("btn-brand", btn.dataset.type === selectedType);
+    btn.classList.toggle("btn-outline-brand", btn.dataset.type !== selectedType);
+  });
+
+  document.getElementById("resultCount").textContent = results.length + " service(s) found";
+  document.getElementById("noResults").classList.toggle("d-none", results.length > 0);
+
+  document.getElementById("serviceGrid").innerHTML = results.map(s => {
+    const style = TYPE_STYLE[s.type];
+    return `
+      <div class="col-md-6 col-lg-4">
+        <div class="card-box service-card d-flex flex-column">
+          <span class="service-type" style="color:${style.color}">
+            <i class="bi ${style.icon}"></i> ${s.type}
+          </span>
+          <h5 class="fw-bold mt-2">${s.name}</h5>
+          <p class="mb-1"><i class="bi bi-geo-alt text-muted"></i> ${s.address}</p>
+          <p class="mb-1"><i class="bi bi-telephone text-muted"></i> ${s.phone}</p>
+          <p class="mb-3"><i class="bi bi-clock text-muted"></i> ${s.hours}</p>
+          <a href="appointments.html?service=${encodeURIComponent(s.name)}" class="btn btn-brand btn-sm mt-auto">
+            <i class="bi bi-calendar-plus"></i> Book here
+          </a>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+searchBox.addEventListener("input", showServices);
+cityFilter.addEventListener("change", showServices);
+
+showServices();

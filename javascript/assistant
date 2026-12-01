@@ -1,0 +1,176 @@
+
+const chatBox = document.getElementById("chatBox");
+const chatInput = document.getElementById("chatInput");
+
+// ---------- 1. Emergency words (checked first) ----------
+const EMERGENCY_WORDS = [
+  "chest pain", "can't breathe", "cannot breathe", "not breathing", "unconscious",
+  "stroke", "severe bleeding", "heart attack", "seizure", "overdose", "choking"
+];
+
+const CRISIS_WORDS = ["suicide", "kill myself", "end my life", "self harm", "self-harm", "want to die"];
+
+// ---------- 2. Knowledge base ----------
+const KNOWLEDGE = [
+  {
+    topic: "Headache",
+    keywords: ["headache", "head ache", "migraine"],
+    answer: "Most headaches get better on their own.\n• Rest and drink plenty of water\n• Over-the-counter painkillers can help – always follow the label\n• Contact NHS 111 or your GP if headaches are severe, keep coming back, or come with a stiff neck, rash or confusion."
+  },
+  {
+    topic: "Cold & flu",
+    keywords: ["cold", "flu", "runny nose", "sore throat", "cough"],
+    answer: "Colds and flu usually clear up in 1–2 weeks.\n• Rest, keep warm and drink fluids\n• A pharmacist can recommend remedies\n• See a GP if symptoms last more than 3 weeks or you're worried."
+  },
+  {
+    topic: "Fever",
+    keywords: ["fever", "temperature", "high temp"],
+    answer: "A high temperature is usually 38°C or above.\n• Rest and drink plenty of fluids\n• Paracetamol or ibuprofen can help – follow the label\n• Call NHS 111 if it doesn't come down, or if a baby under 3 months has a temperature."
+  },
+  {
+    topic: "Sleep",
+    keywords: ["sleep", "insomnia", "tired", "can't sleep"],
+    answer: "Tips for better sleep:\n• Go to bed and wake up at the same times\n• Avoid screens and caffeine before bed\n• Keep your bedroom cool, dark and quiet\n• Speak to a GP if poor sleep lasts for months."
+  },
+  {
+    topic: "Stress & anxiety",
+    keywords: ["stress", "anxious", "anxiety", "worried", "low mood", "depressed"],
+    answer: "Feeling stressed or anxious is common.\n• Try breathing exercises and regular activity\n• Talk to someone you trust\n• You can refer yourself to NHS talking therapies, or speak to your GP.\nSee the Mental Health section in our Directory."
+  },
+  {
+    topic: "Healthy eating",
+    keywords: ["diet", "eat", "food", "nutrition", "weight"],
+    answer: "A balanced diet includes:\n• At least 5 portions of fruit and veg a day\n• Wholegrain starchy foods\n• Some protein like beans, fish, eggs or meat\n• Less salt, sugar and saturated fat."
+  },
+  {
+    topic: "Exercise",
+    keywords: ["exercise", "fitness", "workout", "active", "walk"],
+    answer: "Adults should aim for:\n• 150 minutes of moderate activity a week (e.g. brisk walking)\n• Strength activities on 2 days a week\n• Less time sitting down."
+  },
+  {
+    topic: "Booking appointments",
+    keywords: ["appointment", "book", "gp", "doctor"],
+    answer: "You can book, edit or cancel appointments on our Appointments page.\nTip: for minor illnesses, a pharmacist can often help without an appointment."
+  },
+  {
+    topic: "Waiting times",
+    keywords: ["wait", "waiting", "a&e", "a and e", "queue"],
+    answer: "Check the Waiting Times page to compare A&E and outpatient waits by hospital and region. Early mornings are usually quieter."
+  },
+  {
+    topic: "Pharmacy",
+    keywords: ["pharmacy", "pharmacist", "chemist", "medicine", "prescription"],
+    answer: "Pharmacists can advise on minor illnesses and medicines. Find one near you on the Directory page."
+  },
+  {
+    topic: "Allergies",
+    keywords: ["allergy", "allergies", "hay fever", "rash", "itchy"],
+    answer: "Mild allergies like hay fever can often be treated with antihistamines from a pharmacy.\nCall 999 if someone has swelling of the face or throat, or difficulty breathing."
+  },
+  {
+    topic: "Hand washing",
+    keywords: ["hand", "germs", "hygiene", "infection"],
+    answer: "Wash your hands with soap and water for at least 20 seconds, especially before eating and after using the toilet."
+  }
+];
+
+const SUGGESTIONS = ["I have a headache", "Tips for better sleep", "I feel stressed", "How do I book?", "Where is a pharmacy?"];
+
+// ---------- 3. Show topics and suggestion buttons ----------
+document.getElementById("topicList").textContent = KNOWLEDGE.map(k => k.topic).join(", ");
+
+document.getElementById("suggestions").innerHTML = SUGGESTIONS.map(s =>
+  `<button class="btn btn-sm btn-outline-brand suggestion">${s}</button>`).join("");
+
+document.querySelectorAll(".suggestion").forEach(btn => {
+  btn.addEventListener("click", () => sendMessage(btn.textContent));
+});
+
+// ---------- 4. Find the best answer ----------
+function getReply(question) {
+  const text = question.toLowerCase();
+
+  if (CRISIS_WORDS.some(w => text.includes(w))) {
+    return {
+      type: "emergency",
+      text: "I'm sorry you're feeling this way. You don't have to go through it alone.\n• If you are in immediate danger, call 999 now\n• Call Samaritans free on 116 123, any time, day or night\n• You can also call NHS 111 and choose the mental health option."
+    };
+  }
+
+  if (EMERGENCY_WORDS.some(w => text.includes(w))) {
+    return {
+      type: "emergency",
+      text: "⚠️ This could be a medical emergency.\nPlease call 999 now or go to your nearest A&E."
+    };
+  }
+
+  if (["hello", "hi", "hey"].some(w => text.split(" ").includes(w))) {
+    return { type: "bot", text: "Hello! 👋 What health topic can I help you with today?" };
+  }
+
+  if (text.includes("thank")) {
+    return { type: "bot", text: "You're welcome! Take care. 💚" };
+  }
+
+  // Score each topic by how many keywords match
+  let best = null;
+  let bestScore = 0;
+  KNOWLEDGE.forEach(item => {
+    const score = item.keywords.filter(k => text.includes(k)).length;
+    if (score > bestScore) {
+      best = item;
+      bestScore = score;
+    }
+  });
+
+  if (best) return { type: "bot", text: best.answer };
+
+  return {
+    type: "bot",
+    text: "Sorry, I don't have information on that yet. Try asking about headaches, colds, sleep, stress, diet or exercise.\nFor medical advice, contact NHS 111 or your GP."
+  };
+}
+
+// ---------- 5. Add message to the chat ----------
+function addMessage(text, type) {
+  const div = document.createElement("div");
+  div.className = "msg " + type;
+  div.textContent = text;
+  chatBox.appendChild(div);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function sendMessage(text) {
+  if (text.trim() === "") return;
+
+  addMessage(text, "user");
+  chatInput.value = "";
+
+  // Show "typing..." dots
+  const typing = document.createElement("div");
+  typing.className = "msg bot typing";
+  typing.innerHTML = "<span></span><span></span><span></span>";
+  chatBox.appendChild(typing);
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  // Reply after a short delay to feel more natural
+  setTimeout(() => {
+    typing.remove();
+    const reply = getReply(text);
+    addMessage(reply.text, reply.type);
+  }, 800);
+}
+
+document.getElementById("chatForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  sendMessage(chatInput.value);
+});
+
+// ---------- 6. Clear chat ----------
+function startChat() {
+  chatBox.innerHTML = "";
+  addMessage("Hi, I'm the HealthHub assistant. 👋\nAsk me a general health question. I can't diagnose conditions – for medical advice contact NHS 111 or your GP.", "bot");
+}
+
+document.getElementById("clearChat").addEventListener("click", startChat);
+startChat();

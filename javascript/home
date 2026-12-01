@@ -1,0 +1,68 @@
+// =====================================================
+// HealthHub UK - Home page
+// =====================================================
+
+// ---------- Today's date ----------
+document.getElementById("todayDate").textContent =
+  new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+// ---------- Search -> goes to directory page ----------
+document.getElementById("homeSearch").addEventListener("submit", function (e) {
+  e.preventDefault();
+  const text = document.getElementById("homeSearchInput").value.trim();
+  window.location.href = "directory.html?q=" + encodeURIComponent(text);
+});
+
+// ---------- Next appointment ----------
+const upcoming = getUpcomingAppointments();
+if (upcoming.length > 0) {
+  const next = upcoming[0];
+  document.getElementById("nextAppt").textContent = next.type;
+  document.getElementById("nextApptInfo").textContent = formatDate(next.date, next.time) + " · " + next.service;
+}
+
+// ---------- Snapshot numbers ----------
+document.getElementById("avgWait").textContent = averageAEWait() + " mins";
+document.getElementById("serviceCount").textContent = SERVICES.length;
+
+// ---------- Count-up animation for stats ----------
+function countUp(id, target) {
+  const el = document.getElementById(id);
+  let current = 0;
+  const step = Math.max(1, Math.ceil(target / 30));
+  const timer = setInterval(() => {
+    current += step;
+    if (current >= target) {
+      current = target;
+      clearInterval(timer);
+    }
+    el.textContent = current;
+  }, 40);
+}
+
+countUp("statHospitals", HOSPITALS.length);
+countUp("statServices", SERVICES.length);
+countUp("statAppts", getAppointments().length);
+
+// ---------- Small chart: 5 shortest A&E waits ----------
+const shortest = [...HOSPITALS].sort((a, b) => a.ae - b.ae).slice(0, 5);
+
+new Chart(document.getElementById("homeChart"), {
+  type: "bar",
+  data: {
+    labels: shortest.map(h => h.city),
+    datasets: [{
+      label: "A&E wait (mins)",
+      data: shortest.map(h => h.ae),
+      backgroundColor: "#0b7a75",
+      borderRadius: 6
+    }]
+  },
+  options: {
+    plugins: {
+      legend: { display: false },
+      title: { display: true, text: "Shortest A&E waits (minutes)" }
+    },
+    scales: { y: { beginAtZero: true } }
+  }
+});

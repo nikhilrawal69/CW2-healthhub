@@ -1,0 +1,72 @@
+
+const HOSPITALS = [
+  { name: "Riverside General Hospital",   city: "London",     region: "London",        ae: 165, outpatient: 14, beds: 92 },
+  { name: "Thameside University Hospital", city: "London",    region: "London",        ae: 215, outpatient: 18, beds: 96 },
+  { name: "Northgate Royal Infirmary",     city: "Manchester", region: "North West",   ae: 240, outpatient: 20, beds: 97 },
+  { name: "Mersey Valley Hospital",        city: "Liverpool",  region: "North West",   ae: 190, outpatient: 16, beds: 94 },
+  { name: "Aire Valley General",           city: "Leeds",      region: "Yorkshire",    ae: 150, outpatient: 12, beds: 89 },
+  { name: "Sheaf Park Hospital",           city: "Sheffield",  region: "Yorkshire",    ae: 130, outpatient: 11, beds: 86 },
+  { name: "Midland Queen's Hospital",      city: "Birmingham", region: "Midlands",     ae: 205, outpatient: 19, beds: 95 },
+  { name: "Trent Bridge Medical Centre",   city: "Nottingham", region: "Midlands",     ae: 140, outpatient: 13, beds: 88 },
+  { name: "Severn Coast Hospital",         city: "Bristol",    region: "South West",   ae: 120, outpatient: 10, beds: 84 },
+  { name: "Tyne Harbour Hospital",         city: "Newcastle",  region: "North East",   ae: 155, outpatient: 12, beds: 90 }
+];
+
+// ---------- Healthcare services directory (sample) ----------
+const SERVICES = [
+  { name: "Riverside Medical Centre",     type: "GP",          city: "London",     address: "12 River Road, London",          phone: "020 7946 0101", hours: "Mon–Fri 8am–6:30pm" },
+  { name: "Parkview Family Practice",     type: "GP",          city: "Manchester", address: "45 Park Lane, Manchester",       phone: "0161 496 0202", hours: "Mon–Fri 8am–6pm" },
+  { name: "Westfield Surgery",            type: "GP",          city: "Leeds",      address: "8 Westfield Street, Leeds",      phone: "0113 496 0303", hours: "Mon–Fri 8am–6pm" },
+  { name: "HighStreet Pharmacy",          type: "Pharmacy",    city: "London",     address: "101 High Street, London",        phone: "020 7946 0404", hours: "Daily 8am–10pm" },
+  { name: "Green Cross Chemist",          type: "Pharmacy",    city: "Birmingham", address: "22 Market Square, Birmingham",   phone: "0121 496 0505", hours: "Mon–Sat 9am–7pm" },
+  { name: "Harbour Pharmacy",             type: "Pharmacy",    city: "Bristol",    address: "5 Quay Side, Bristol",           phone: "0117 496 0606", hours: "Mon–Sat 9am–6pm" },
+  { name: "Bright Smile Dental",          type: "Dentist",     city: "London",     address: "33 King Street, London",         phone: "020 7946 0707", hours: "Mon–Fri 9am–5pm" },
+  { name: "Northern Dental Care",         type: "Dentist",     city: "Newcastle",  address: "17 Quayside, Newcastle",         phone: "0191 496 0808", hours: "Mon–Fri 9am–5:30pm" },
+  { name: "Riverside General Hospital",   type: "Hospital",    city: "London",     address: "1 Hospital Way, London",         phone: "020 7946 0909", hours: "Open 24 hours" },
+  { name: "Northgate Royal Infirmary",    type: "Hospital",    city: "Manchester", address: "200 Oxford Road, Manchester",    phone: "0161 496 1010", hours: "Open 24 hours" },
+  { name: "Calm Minds Wellbeing Centre",  type: "Mental Health", city: "Leeds",    address: "9 Hope Street, Leeds",           phone: "0113 496 1111", hours: "Mon–Fri 9am–8pm" },
+  { name: "Open Door Talking Therapies",  type: "Mental Health", city: "Birmingham", address: "60 New Street, Birmingham",    phone: "0121 496 1212", hours: "Mon–Sat 9am–7pm" }
+];
+
+const APPOINTMENT_TYPES = ["GP consultation", "Dental check-up", "Blood test", "Vaccination", "Physiotherapy", "Mental health support", "Hospital outpatient"];
+
+// ---------- Appointment helpers (LocalStorage) ----------
+function getAppointments() {
+  return JSON.parse(localStorage.getItem("hh_appointments")) || [];
+}
+
+function saveAppointments(list) {
+  localStorage.setItem("hh_appointments", JSON.stringify(list));
+}
+
+function getUpcomingAppointments() {
+  const now = new Date();
+  return getAppointments()
+    .filter(a => new Date(a.date + "T" + a.time) >= now)
+    .sort((a, b) => new Date(a.date + "T" + a.time) - new Date(b.date + "T" + b.time));
+}
+
+// ---------- General helpers ----------
+function formatDate(date, time) {
+  const d = new Date(date + "T" + (time || "00:00"));
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) +
+         (time ? " at " + time : "");
+}
+
+// Stops user input from being treated as HTML
+function escapeHTML(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+function waitBadge(minutes) {
+  if (minutes < 150) return '<span class="badge bg-success">Short</span>';
+  if (minutes < 210) return '<span class="badge bg-warning text-dark">Moderate</span>';
+  return '<span class="badge bg-danger">Long</span>';
+}
+
+function averageAEWait() {
+  const total = HOSPITALS.reduce((sum, h) => sum + h.ae, 0);
+  return Math.round(total / HOSPITALS.length);
+}

@@ -1,0 +1,123 @@
+
+function showGreeting() {
+  const name = localStorage.getItem("hh_name");
+  const hour = new Date().getHours();
+  let greet = "Good evening";
+  if (hour < 12) greet = "Good morning";
+  else if (hour < 18) greet = "Good afternoon";
+
+  document.getElementById("greeting").textContent = name ? greet + ", " + name + "!" : greet + "!";
+  document.getElementById("nameInput").value = name || "";
+}
+
+document.getElementById("nameForm").addEventListener("submit", function (e) {
+  e.preventDefault();
+  localStorage.setItem("hh_name", document.getElementById("nameInput").value.trim());
+  showGreeting();
+});
+
+showGreeting();
+
+// ---------- 2. Stats ----------
+const all = getAppointments();
+const upcoming = getUpcomingAppointments();
+
+document.getElementById("statUpcoming").textContent = upcoming.length;
+document.getElementById("statPast").textContent = all.length - upcoming.length;
+document.getElementById("statWait").textContent = averageAEWait();
+
+// ---------- 3. Upcoming appointments list ----------
+const list = document.getElementById("upcomingList");
+
+if (upcoming.length === 0) {
+  list.innerHTML = `
+    <div class="text-center text-muted py-4">
+      <i class="bi bi-calendar-x fs-1"></i>
+      <p class="mt-2">No upcoming appointments.</p>
+      <a href="appointments.html" class="btn btn-brand btn-sm">Book an appointment</a>
+    </div>`;
+} else {
+  list.innerHTML = upcoming.slice(0, 4).map(a => `
+    <div class="appt-item">
+      <div class="fw-bold">${escapeHTML(a.type)}</div>
+      <small><i class="bi bi-clock"></i> ${formatDate(a.date, a.time)}</small><br>
+      <small><i class="bi bi-geo-alt"></i> ${escapeHTML(a.service)}</small>
+    </div>
+  `).join("");
+}
+
+// ---------- 4. Doughnut chart: appointments by type ----------
+if (all.length > 0) {
+  document.getElementById("noChartData").style.display = "none";
+
+  const counts = {};
+  all.forEach(a => { counts[a.type] = (counts[a.type] || 0) + 1; });
+
+  new Chart(document.getElementById("typeChart"), {
+    type: "doughnut",
+    data: {
+      labels: Object.keys(counts),
+      datasets: [{
+        data: Object.values(counts),
+        backgroundColor: ["#0b7a75", "#3b82f6", "#f59e0b", "#ef4444", "#8b5cf6", "#10b981", "#ec4899"]
+      }]
+    },
+    options: { plugins: { legend: { position: "bottom" } } }
+  });
+}
+
+// ---------- 5. Daily checklist (resets every day) ----------
+const CHECK_ITEMS = [
+  "Drink 6–8 glasses of water",
+  "Take any prescribed medication",
+  "30 minutes of movement",
+  "Eat fruit or vegetables",
+  "Get 7–9 hours of sleep"
+];
+
+const todayKey = "hh_checklist_" + new Date().toISOString().slice(0, 10);
+let checked = JSON.parse(localStorage.getItem(todayKey)) || [];
+
+function renderChecklist() {
+  document.getElementById("checklist").innerHTML = CHECK_ITEMS.map((item, i) => `
+    <div class="check-item form-check ${checked.includes(i) ? "done" : ""}">
+      <input class="form-check-input" type="checkbox" id="check${i}" data-index="${i}" ${checked.includes(i) ? "checked" : ""}>
+      <label class="form-check-label" for="check${i}">${item}</label>
+    </div>
+  `).join("");
+
+  const percent = Math.round((checked.length / CHECK_ITEMS.length) * 100);
+  document.getElementById("checkProgress").style.width = percent + "%";
+  document.getElementById("statChecklist").textContent = percent + "%";
+
+  document.querySelectorAll("#checklist input").forEach(box => {
+    box.addEventListener("change", function () {
+      const index = Number(this.dataset.index);
+      if (this.checked) checked.push(index);
+      else checked = checked.filter(x => x !== index);
+      localStorage.setItem(todayKey, JSON.stringify(checked));
+      renderChecklist();
+    });
+  });
+}
+
+renderChecklist();
+
+// ---------- 6. Health tips ----------
+const TIPS = [
+  "Wash your hands with soap for at least 20 seconds to help stop germs spreading.",
+  "Adults should aim for at least 150 minutes of moderate activity a week.",
+  "Try to eat at least 5 portions of fruit and vegetables every day.",
+  "Keep a list of your medicines to show your GP or pharmacist.",
+  "Your local pharmacist can give advice on many minor illnesses without an appointment.",
+  "Taking short breaks from screens can help reduce eye strain.",
+  "Talking to someone you trust can help when you feel stressed or low."
+];
+
+function showTip() {
+  const tip = TIPS[Math.floor(Math.random() * TIPS.length)];
+  document.getElementById("healthTip").textContent = tip;
+}
+
+document.getElementById("newTip").addEventListener("click", showTip);
+showTip();
