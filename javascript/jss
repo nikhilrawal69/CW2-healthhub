@@ -1,0 +1,114 @@
+
+const searchForm = document.getElementById("searchForm");
+const searchInput = document.getElementById("searchInput");
+const searchMessage = document.getElementById("searchMessage");
+
+searchForm.addEventListener("submit", function (event) {
+  event.preventDefault(); // stop page reload
+
+  const text = searchInput.value.trim();
+
+  if (text === "") {
+    searchMessage.textContent = "Please type something to search.";
+  } else {
+    searchMessage.textContent = "Searching for: " + text;
+  }
+});
+
+// ---------- 2. Appointment (saved in LocalStorage) ----------
+const apptType = document.getElementById("apptType");
+const apptDate = document.getElementById("apptDate");
+const saveAppt = document.getElementById("saveAppt");
+const appointmentText = document.getElementById("appointmentText");
+
+function showAppointment() {
+  const saved = localStorage.getItem("appointment");
+
+  if (saved) {
+    const appt = JSON.parse(saved);
+    const date = new Date(appt.date).toLocaleString("en-GB");
+    appointmentText.textContent = appt.type + " - " + date;
+  }
+}
+
+saveAppt.addEventListener("click", function () {
+  if (apptType.value === "" || apptDate.value === "") {
+    alert("Please enter appointment type and date.");
+    return;
+  }
+
+  const appt = {
+    type: apptType.value,
+    date: apptDate.value
+  };
+
+  localStorage.setItem("appointment", JSON.stringify(appt));
+  showAppointment();
+
+  apptType.value = "";
+  apptDate.value = "";
+});
+
+showAppointment(); // show saved appointment when page loads
+
+// ---------- 3. Waiting time chart (Chart.js) ----------
+const hospitals = ["St Thomas'", "Royal London", "Leeds General", "Manchester Royal", "Birmingham QE"];
+const waitTimes = [145, 210, 175, 230, 160]; // sample data in minutes
+
+new Chart(document.getElementById("waitChart"), {
+  type: "bar",
+  data: {
+    labels: hospitals,
+    datasets: [{
+      label: "Average wait (minutes)",
+      data: waitTimes,
+      backgroundColor: "#0b7a75"
+    }]
+  },
+  options: {
+    responsive: true,
+    scales: {
+      y: { beginAtZero: true }
+    }
+  }
+});
+
+// ---------- 4. Accessibility settings ----------
+let fontSize = Number(localStorage.getItem("fontSize")) || 16;
+let darkMode = localStorage.getItem("darkMode") === "true";
+
+function applySettings() {
+  document.documentElement.style.fontSize = fontSize + "px";
+
+  if (darkMode) {
+    document.body.classList.add("dark");
+  } else {
+    document.body.classList.remove("dark");
+  }
+
+  localStorage.setItem("fontSize", fontSize);
+  localStorage.setItem("darkMode", darkMode);
+}
+
+document.getElementById("biggerText").addEventListener("click", function () {
+  if (fontSize < 22) fontSize = fontSize + 2;
+  applySettings();
+});
+
+document.getElementById("smallerText").addEventListener("click", function () {
+  if (fontSize > 12) fontSize = fontSize - 2;
+  applySettings();
+});
+
+document.getElementById("darkModeBtn").addEventListener("click", function () {
+  darkMode = !darkMode;
+  applySettings();
+});
+
+document.getElementById("resetBtn").addEventListener("click", function () {
+  fontSize = 16;
+  darkMode = false;
+  applySettings();
+});
+
+applySettings(); // apply saved settings when page loads

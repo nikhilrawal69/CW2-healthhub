@@ -1,11 +1,237 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HealthHub UK - Your Health, One Hub</title>
+
+  <!-- Bootstrap CSS and Icons -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+
+  <!-- My CSS -->
+  <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    Welcome to homepage!!
+
+  <!-- Emergency message -->
+  <div class="emergency-bar">
+    In an emergency call <b>999</b>. For non-emergency help call <b>NHS 111</b>.
+  </div>
+
+  <!-- ===== HEADER ===== -->
+  <header class="site-header sticky-top">
+    <nav class="navbar navbar-expand-lg navbar-dark">
+      <div class="container">
+        <a class="navbar-brand logo" href="index.html">
+          <span class="logo-icon"><i class="bi bi-heart-pulse-fill"></i></span>
+          <span>
+            HealthHub <span class="logo-uk">UK</span>
+            <small class="logo-tagline">Your Health, One Hub.</small>
+          </span>
+        </a>
+
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="menu">
+          <ul class="navbar-nav ms-auto align-items-lg-center">
+            <li class="nav-item"><a class="nav-link active" href="index.html">Home</a></li>
+            <li class="nav-item"><a class="nav-link" href="#features">Features</a></li>
+            <li class="nav-item"><a class="nav-link" href="#waiting">Waiting Times</a></li>
+            <li class="nav-item"><a class="nav-link" href="#settings">Accessibility</a></li>
+            <li class="nav-item ms-lg-3">
+              <a class="btn btn-header" href="#features"><i class="bi bi-calendar-plus"></i> Book Now</a>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Hero section -->
+  <section class="hero">
+    <div class="container">
+      <div class="row align-items-center">
+        <div class="col-lg-6 mb-4">
+          <h1 class="display-4 fw-bold">Your Health, <span class="text-brand">One Hub.</span></h1>
+          <p class="lead">
+            A smarter way to access healthcare information and manage appointments.
+          </p>
+
+          <!-- Search -->
+          <form id="searchForm" class="d-flex my-4">
+            <input id="searchInput" class="form-control me-2" type="text" placeholder="Search hospitals, GPs or health topics">
+            <button class="btn btn-brand" type="submit">Search</button>
+          </form>
+          <p id="searchMessage" class="text-brand fw-semibold"></p>
+
+          <a href="#features" class="btn btn-brand btn-lg me-2">Get Started</a>
+          <a href="#waiting" class="btn btn-outline-secondary btn-lg">View Waiting Times</a>
+        </div>
+
+        <!-- Next appointment card -->
+        <div class="col-lg-6">
+          <div class="card shadow p-4">
+            <h5><i class="bi bi-calendar-check text-brand"></i> Next Appointment</h5>
+            <p id="appointmentText" class="mb-3">No appointment booked.</p>
+
+            <input id="apptType" class="form-control mb-2" type="text" placeholder="Appointment type (e.g. GP visit)">
+            <input id="apptDate" class="form-control mb-2" type="datetime-local">
+            <button id="saveAppt" class="btn btn-brand w-100">Save Appointment</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="py-5">
+    <div class="container">
+      <h2 class="text-center fw-bold mb-5">Main Features</h2>
+      <div class="row g-4">
+
+        <div class="col-md-4">
+          <div class="feature-card">
+            <i class="bi bi-speedometer2"></i>
+            <h5>Healthcare Dashboard</h5>
+            <p>See your appointments and health information in one place.</p>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="feature-card">
+            <i class="bi bi-calendar2-week"></i>
+            <h5>Appointment Management</h5>
+            <p>Book, change or cancel your appointments easily.</p>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="feature-card">
+            <i class="bi bi-bar-chart-line"></i>
+            <h5>Waiting-Time Analytics</h5>
+            <p>Compare hospital waiting times with simple charts.</p>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="feature-card">
+            <i class="bi bi-robot"></i>
+            <h5>Health Assistant</h5>
+            <p>Ask general health questions and get clear answers.</p>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="feature-card">
+            <i class="bi bi-hospital"></i>
+            <h5>Service Directory</h5>
+            <p>Find GPs, pharmacies and hospitals near you.</p>
+          </div>
+        </div>
+
+        <div class="col-md-4">
+          <div class="feature-card">
+            <i class="bi bi-universal-access"></i>
+            <h5>Accessibility Settings</h5>
+            <p>Change text size and colours to suit your needs.</p>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Waiting time chart -->
+  <section id="waiting" class="py-5 bg-light-section">
+    <div class="container">
+      <h2 class="text-center fw-bold mb-2">Hospital Waiting Times</h2>
+      <p class="text-center mb-4">Average A&amp;E waiting time in minutes (sample data)</p>
+      <div class="card shadow p-4">
+        <canvas id="waitChart" height="120"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- Accessibility settings -->
+  <section id="settings" class="py-5">
+    <div class="container text-center">
+      <h2 class="fw-bold mb-4">Accessibility Settings</h2>
+      <button id="smallerText" class="btn btn-outline-secondary m-1">A- Smaller text</button>
+      <button id="biggerText" class="btn btn-outline-secondary m-1">A+ Bigger text</button>
+      <button id="darkModeBtn" class="btn btn-dark m-1"><i class="bi bi-moon"></i> Dark mode</button>
+      <button id="resetBtn" class="btn btn-outline-danger m-1">Reset</button>
+    </div>
+  </section>
+
+  <!-- ===== FOOTER ===== -->
+  <footer class="site-footer">
+    <!-- Wave shape on top -->
+    <svg class="footer-wave" viewBox="0 0 1440 80" preserveAspectRatio="none">
+      <path d="M0,40 C240,80 480,0 720,30 C960,60 1200,10 1440,40 L1440,80 L0,80 Z"></path>
+    </svg>
+
+    <div class="container footer-content">
+      <div class="row g-4">
+
+        <!-- Brand -->
+        <div class="col-lg-4">
+          <a class="logo text-decoration-none" href="index.html">
+            <span class="logo-icon"><i class="bi bi-heart-pulse-fill"></i></span>
+            <span>HealthHub <span class="logo-uk">UK</span></span>
+          </a>
+          <p class="mt-3">A smarter way to access healthcare information and manage appointments.</p>
+          <div class="social-links">
+            <a href="#"><i class="bi bi-facebook"></i></a>
+            <a href="#"><i class="bi bi-twitter-x"></i></a>
+            <a href="#"><i class="bi bi-instagram"></i></a>
+            <a href="#"><i class="bi bi-linkedin"></i></a>
+          </div>
+        </div>
+
+        <!-- Links -->
+        <div class="col-6 col-lg-2">
+          <h6>Explore</h6>
+          <ul>
+            <li><a href="index.html">Home</a></li>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#waiting">Waiting Times</a></li>
+          </ul>
+        </div>
+
+        <div class="col-6 col-lg-2">
+          <h6>Support</h6>
+          <ul>
+            <li><a href="#settings">Accessibility</a></li>
+            <li><a href="#">Contact Us</a></li>
+            <li><a href="#">Privacy Policy</a></li>
+          </ul>
+        </div>
+
+        <!-- Newsletter -->
+        <div class="col-lg-4">
+          <h6>Stay Updated</h6>
+          <p>Get health tips and service updates.</p>
+          <form class="footer-form" onsubmit="event.preventDefault(); this.reset(); alert('Thanks for subscribing!');">
+            <input type="email" placeholder="Your email" required>
+            <button type="submit"><i class="bi bi-send-fill"></i></button>
+          </form>
+          <p class="emergency-note"><i class="bi bi-telephone-fill"></i> Emergency: <b>999</b> &nbsp;|&nbsp; Non-urgent: <b>111</b></p>
+        </div>
+
+      </div>
+
+      <div class="footer-bottom">
+        <p>&copy; 2026 HealthHub UK. Student project, not part of the NHS. Data shown is sample data.</p>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>

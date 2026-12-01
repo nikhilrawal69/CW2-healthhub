@@ -1,0 +1,323 @@
+
+:root {
+  --brand: #0b7a75;
+  --brand-dark: #075955;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background-color: #f7fafc;
+  color: #1a2b3c;
+}
+
+/* Brand colour helpers */
+.text-brand {
+  color: var(--brand);
+}
+
+.btn-brand {
+  background-color: var(--brand);
+  color: white;
+}
+
+.btn-brand:hover {
+  background-color: var(--brand-dark);
+  color: white;
+}
+
+/* Emergency bar */
+.emergency-bar {
+  background-color: #fff3cd;
+  text-align: center;
+  padding: 8px;
+  font-size: 14px;
+}
+
+/* Hero */
+.hero {
+  padding: 80px 0;
+  background: linear-gradient(135deg, #e6f4f3, #ffffff);
+}
+
+/* Feature cards */
+.feature-card {
+  background: white;
+  padding: 30px;
+  border-radius: 12px;
+  text-align: center;
+  height: 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  transition: transform 0.3s;
+}
+
+.feature-card:hover {
+  transform: translateY(-5px);
+}
+
+.feature-card i {
+  font-size: 40px;
+  color: var(--brand);
+}
+
+.feature-card h5 {
+  margin-top: 15px;
+  font-weight: bold;
+}
+
+/* Light grey section */
+.bg-light-section {
+  background-color: #eef4f4;
+}
+
+
+/* ===== Dark mode ===== */
+body.dark {
+  background-color: #0f1923;
+  color: #e6edf3;
+}
+
+body.dark .card,
+body.dark .feature-card {
+  background-color: #18252f !important;
+  color: #e6edf3;
+}
+
+body.dark .hero,
+body.dark .bg-light-section {
+  background: #13202b;
+}
+
+body.dark .form-control {
+  background-color: #22313d;
+  color: white;
+  border-color: #334450;
+}
+
+/* =====================================================
+   HEADER - teal gradient with dot texture
+   ===================================================== */
+.site-header {
+  background-color: #0b7a75;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.15) 1px, transparent 1px),   /* dots */
+    linear-gradient(135deg, #075955 0%, #0b7a75 50%, #12a39b 100%);    /* gradient */
+  background-size: 14px 14px, 100% 100%;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  border-bottom: 3px solid #ffbf47;
+}
+
+.site-header .navbar {
+  padding: 12px 0;
+}
+
+/* Logo (used in header and footer) */
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: white;
+  font-weight: bold;
+  font-size: 1.3rem;
+}
+
+.logo:hover {
+  color: white;
+}
+
+.logo-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 1.3rem;
+}
+
+.logo-uk {
+  color: #ffbf47;
+}
+
+.logo-tagline {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: normal;
+  opacity: 0.8;
+  letter-spacing: 1px;
+}
+
+/* Header links */
+.site-header .nav-link {
+  color: rgba(255, 255, 255, 0.85) !important;
+  font-weight: 500;
+  margin: 0 6px;
+  position: relative;
+}
+
+.site-header .nav-link:hover,
+.site-header .nav-link.active {
+  color: white !important;
+}
+
+/* Yellow underline on hover */
+.site-header .nav-link::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 2px;
+  height: 2px;
+  background: #ffbf47;
+  transform: scaleX(0);
+  transition: transform 0.3s;
+}
+
+.site-header .nav-link:hover::after,
+.site-header .nav-link.active::after {
+  transform: scaleX(1);
+}
+
+/* Book now button */
+.btn-header {
+  background: #ffbf47;
+  color: #1a2b3c;
+  font-weight: bold;
+  border-radius: 50px;
+  padding: 8px 20px;
+}
+
+.btn-header:hover {
+  background: white;
+  color: #0b7a75;
+}
+
+/* =====================================================
+   FOOTER - dark with diagonal line texture + wave
+   ===================================================== */
+.site-footer {
+  position: relative;
+  margin-top: 60px;
+  color: #b7c4d1;
+  background-color: #10202e;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0 2px, transparent 2px 12px),  /* lines */
+    radial-gradient(circle at 15% 20%, rgba(11, 122, 117, 0.35), transparent 40%),          /* teal glow */
+    radial-gradient(circle at 85% 80%, rgba(255, 191, 71, 0.12), transparent 40%);          /* yellow glow */
+}
+
+.footer-wave {
+  position: absolute;
+  top: -79px;
+  left: 0;
+  width: 100%;
+  height: 80px;
+}
+
+.footer-wave path {
+  fill: #10202e;
+}
+
+.footer-content {
+  padding: 50px 12px 20px;
+}
+
+.site-footer h6 {
+  color: white;
+  font-weight: bold;
+  margin-bottom: 15px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.site-footer ul {
+  list-style: none;
+  padding: 0;
+}
+
+.site-footer li {
+  margin-bottom: 8px;
+}
+
+.site-footer a {
+  color: #b7c4d1;
+  text-decoration: none;
+  transition: color 0.3s;
+}
+
+.site-footer a:hover {
+  color: #ffbf47;
+}
+
+/* Social icons */
+.social-links a {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+  transition: background 0.3s, transform 0.3s;
+}
+
+.social-links a:hover {
+  background: #0b7a75;
+  color: white;
+  transform: translateY(-3px);
+}
+
+/* Newsletter form */
+.footer-form {
+  display: flex;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 50px;
+  padding: 4px;
+}
+
+.footer-form input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: white;
+  padding: 8px 15px;
+}
+
+.footer-form button {
+  background: #0b7a75;
+  color: white;
+  border: none;
+  border-radius: 50px;
+  padding: 8px 18px;
+}
+
+.footer-form button:hover {
+  background: #ffbf47;
+  color: #1a2b3c;
+}
+
+.emergency-note {
+  margin-top: 15px;
+  font-size: 0.9rem;
+}
+
+.footer-bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: 30px;
+  padding-top: 20px;
+  text-align: center;
+  font-size: 0.85rem;
+}
+
+.footer-bottom p {
+  margin: 0;
+}
+
+/* Dark mode: make header a bit darker */
+body.dark .site-header {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
+    linear-gradient(135deg, #04302e 0%, #075955 100%);
+}
