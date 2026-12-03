@@ -1,34 +1,38 @@
+// =====================================================
+// HealthHub UK - waiting-times.js (Waiting-time analytics)
+// =====================================================
 
+import "./layout.js";
+import { $, average, escapeHTML } from "./utils.js";
+import { HOSPITALS, waitStatus } from "./data.js";
 
-const regionFilter = document.getElementById("regionFilter");
-const sortBy = document.getElementById("sortBy");
+const regionFilter = $("#regionFilter");
+const sortBy = $("#sortBy");
 
-// ---------- 1. Fill region dropdown ----------
-const regions = [...new Set(HOSPITALS.map(h => h.region))];
+// ---------- 1. Region dropdown (Set removes duplicates) ----------
+const regions = [...new Set(HOSPITALS.map(h => h.region))].sort();
 regionFilter.innerHTML = '<option value="all">All regions</option>' +
   regions.map(r => `<option value="${r}">${r}</option>`).join("");
 
-// ---------- 2. Bar chart (updated when filters change) ----------
-const aeChart = new Chart(document.getElementById("aeChart"), {
+// ---------- 2. Sort functions (looked up by name instead of if/else) ----------
+const SORTERS = {
+  ae:         (a, b) => a.ae - b.ae,
+  outpatient: (a, b) => a.outpatient - b.outpatient,
+  name:       (a, b) => a.name.localeCompare(b.name, "en-GB")
+};
+
+// ---------- 3. Charts are created ONCE and only their data changes ----------
+const aeChart = new Chart($("#aeChart"), {
   type: "bar",
-  data: {
-    labels: [],
-    datasets: [{
-      label: "A&E wait (mins)",
-      data: [],
-      backgroundColor: [],
-      borderRadius: 6
-    }]
-  },
+  data: { labels: [], datasets: [{ label: "A&E wait (mins)", data: [], backgroundColor: [], borderRadius: 6 }] },
   options: {
-    indexAxis: "y", // horizontal bars
+    indexAxis: "y",
     plugins: { legend: { display: false } },
     scales: { x: { beginAtZero: true } }
   }
 });
 
-// ---------- 3. Line chart: busiest hours (simulated) ----------
-new Chart(document.getElementById("hourChart"), {
+new Chart($("#hourChart"), {
   type: "line",
   data: {
     labels: ["6am", "8am", "10am", "12pm", "2pm", "4pm", "6pm", "8pm", "10pm"],
@@ -44,55 +48,47 @@ new Chart(document.getElementById("hourChart"), {
   options: { plugins: { legend: { display: false } } }
 });
 
-// ---------- 4. Update page ----------
-function barColour(minutes) {
-  if (minutes < 150) return "#198754"; // green
-  if (minutes < 210) return "#ffc107"; // amber
-  return "#dc3545";                    // red
-}
-
-function average(list, key) {
-  return Math.round(list.reduce((sum, h) => sum + h[key], 0) / list.length);
-}
-
+// ---------- 4. Update everything from one filtered list ----------
 function updatePage() {
-  // Filter
-  let list = HOSPITALS.filter(h => regionFilter.value === "all" || h.region === regionFilter.value);
-
-  // Sort
-  if (sortBy.value === "name") list.sort((a, b) => a.name.localeCompare(b.name));
-  else list.sort((a, b) => a[sortBy.value] - b[sortBy.value]);
+  const list = HOSPITALS
+    .filter(h => regionFilter.value === "all" || h.region === regionFilter.value)
+    .sort(SORTERS[sortBy.value]);
 
   // Summary
-  document.getElementById("sumAE").textContent = average(list, "ae") + " mins";
-  document.getElementById("sumOut").textContent = average(list, "outpatient") + " weeks";
-  document.getElementById("sumBeds").textContent = average(list, "beds") + "%";
+  $("#sumAE").textContent = `${average(list, "ae")} mins`;
+  $("#sumOut").textContent = `${average(list, "outpatient")} weeks`;
+  $("#sumBeds").textContent = `${average(list, "beds")}%`;
 
-  const best = [...list].sort((a, b) => a.ae - b.ae)[0];
-  document.getElementById("bestHospital").innerHTML =
-    `<i class="bi bi-trophy"></i> Shortest A&amp;E wait: <b>${best.name}</b> (${best.ae} mins)`;
+  // Shortest wait in one pass (no extra sort)
+  const best = list.reduce((min, h) => (h.ae < min.ae ? h : min));
+  $("#bestHospital").innerHTML =
+    `<i class="bi bi-trophy"></i> Shortest A&amp;E wait: <b>${escapeHTML(best.name)}</b> (${best.ae} mins)`;
 
   // Table
-  document.getElementById("hospitalTable").innerHTML = list.map(h => `
-    <tr>
-      <td class="fw-semibold">${h.name}</td>
-      <td>${h.city}</td>
-      <td>${h.ae} mins</td>
-      <td>${waitBadge(h.ae)}</td>
-      <td>${h.outpatient} weeks</td>
-      <td>
-        <div class="progress" style="height: 8px;">
-          <div class="progress-bar ${h.beds > 94 ? "bg-danger" : "bg-success"}" style="width: ${h.beds}%"></div>
-        </div>
-        <small>${h.beds}%</small>
-      </td>
-    </tr>
-  `).join("");
+  $("#hospitalTable").innerHTML = list.map(h => {
+    const status = waitStatus(h.ae);
+    return `
+      <tr>
+        <td class="fw-semibold">${escapeHTML(h.name)}</td>
+        <td>${escapeHTML(h.city)}</td>
+        <td>${h.ae} mins</td>
+        <td><span class="badge ${status.badge}">${status.label}</span></td>
+        <td>${h.outpatient} weeks</td>
+        <td>
+          <div class="progress" style="height: 8px;">
+            <div class="progress-bar ${h.beds > 94 ? "bg-danger" : "bg-success"}" style="width: ${h.beds}%"></div>
+          </div>
+          <small>${h.beds}%</small>
+        </td>
+      </tr>`;
+  }).join("");
 
-  // Chart
+  // Chart: swap the data, then redraw once
+  Object.assign(aeChart.data.datasets[0], {
+    data: list.map(h => h.ae),
+    backgroundColor: list.map(h => waitStatus(h.ae).color)
+  });
   aeChart.data.labels = list.map(h => h.name);
-  aeChart.data.datasets[0].data = list.map(h => h.ae);
-  aeChart.data.datasets[0].backgroundColor = list.map(h => barColour(h.ae));
   aeChart.update();
 }
 

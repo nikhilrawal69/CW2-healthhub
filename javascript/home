@@ -1,53 +1,48 @@
 // =====================================================
-// HealthHub UK - Home page
+// HealthHub UK - home.js (Home page)
 // =====================================================
 
-// ---------- Today's date ----------
-document.getElementById("todayDate").textContent =
-  new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+import "./layout.js";
+import { $, formatDate, formatToday, countUp, onFirstView } from "./utils.js";
+import { Appointments } from "./storage.js";
+import { HOSPITALS, APPOINTMENT_TYPES, AVG_AE_WAIT } from "./data.js";
 
-// ---------- Search -> goes to directory page ----------
-document.getElementById("homeSearch").addEventListener("submit", function (e) {
-  e.preventDefault();
-  const text = document.getElementById("homeSearchInput").value.trim();
-  window.location.href = "directory.html?q=" + encodeURIComponent(text);
+// ---------- 1. Today's date ----------
+$("#todayDate").textContent = formatToday();
+
+// ---------- 2. Search -> directory page ----------
+$("#homeSearch").addEventListener("submit", event => {
+  event.preventDefault();
+  const query = $("#homeSearchInput").value.trim();
+  location.href = query ? `directory.html?q=${encodeURIComponent(query)}` : "directory.html";
 });
 
-// ---------- Next appointment ----------
-const upcoming = getUpcomingAppointments();
-if (upcoming.length > 0) {
-  const next = upcoming[0];
-  document.getElementById("nextAppt").textContent = next.type;
-  document.getElementById("nextApptInfo").textContent = formatDate(next.date, next.time) + " · " + next.service;
+// ---------- 3. Next appointment ----------
+const [next] = Appointments.upcoming();
+if (next) {
+  $("#nextAppt").textContent = next.type;
+  $("#nextApptInfo").textContent = `${formatDate(next.date, next.time)} · ${next.service}`;
 }
 
-// ---------- Snapshot numbers ----------
-document.getElementById("avgWait").textContent = averageAEWait() + " mins";
-document.getElementById("serviceCount").textContent = SERVICES.length;
+// ---------- 4. Snapshot numbers ----------
+$("#avgWait").textContent = `${AVG_AE_WAIT} mins`;
+$("#serviceCount").textContent = APPOINTMENT_TYPES.length;
 
-// ---------- Count-up animation for stats ----------
-function countUp(id, target) {
-  const el = document.getElementById(id);
-  let current = 0;
-  const step = Math.max(1, Math.ceil(target / 30));
-  const timer = setInterval(() => {
-    current += step;
-    if (current >= target) {
-      current = target;
-      clearInterval(timer);
-    }
-    el.textContent = current;
-  }, 40);
-}
+// ---------- 5. Stats band: count up only when it scrolls into view ----------
+const stats = {
+  statHospitals: HOSPITALS.length,
+  statServices: APPOINTMENT_TYPES.length,
+  statAppts: Appointments.all().length
+};
 
-countUp("statHospitals", HOSPITALS.length);
-countUp("statServices", SERVICES.length);
-countUp("statAppts", getAppointments().length);
+onFirstView($(".stats-band"), () => {
+  Object.entries(stats).forEach(([id, value]) => countUp($("#" + id), value));
+});
 
-// ---------- Small chart: 5 shortest A&E waits ----------
+// ---------- 6. Chart: 5 shortest A&E waits ----------
 const shortest = [...HOSPITALS].sort((a, b) => a.ae - b.ae).slice(0, 5);
 
-new Chart(document.getElementById("homeChart"), {
+new Chart($("#homeChart"), {
   type: "bar",
   data: {
     labels: shortest.map(h => h.city),
@@ -66,20 +61,3 @@ new Chart(document.getElementById("homeChart"), {
     scales: { y: { beginAtZero: true } }
   }
 });
-// ---------- Image gallery: all 8 images at once ----------
-const images = [
-  "images/img1.jpg",
-  "images/img2.jpg",
-  "images/img3.jpg",
-  "images/img4.jpg",
-  "images/img5.jpg",
-  "images/img6.jpg",
-  "images/img7.jpg",
-  "images/img8.jpg"
-];
-
-document.getElementById("gallery").innerHTML = images.map((src, i) => `
-  <div class="col-6 col-md-3">
-    <img src="${src}" alt="HealthHub image ${i + 1}" class="img-fluid rounded-3 shadow-sm gallery-img">
-  </div>
-`).join("");

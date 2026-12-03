@@ -1,281 +1,333 @@
 // =====================================================
-// HealthHub UK - Real-world service directory
+// HealthHub UK - directory.js (Real-world service directory)
 //
-// Free APIs used (no API key needed):
-//  1. postcodes.io       -> turns a UK postcode or town into a location
-//  2. Overpass API       -> finds real healthcare places from OpenStreetMap
-//  3. OpenStreetMap tiles + Leaflet -> shows the map
+// Free APIs (no key needed):
+//  • postcodes.io   – postcode / town  ->  latitude & longitude
+//  • Overpass API   – real healthcare places from OpenStreetMap
+//  • Leaflet + OpenStreetMap tiles – the map
+//
+// Efficiency features:
+//  • Results are cached for 10 minutes (repeat searches are instant)
+//  • A new search cancels the previous one (AbortController)
+//  • Backup Overpass server if the main one is busy
+//  • Markers live in one layer group, cleared in a single call
+//  • Name filter is debounced and uses pre-lowercased text
 // =====================================================
 
-// ---------- 1. Service types and how to find them in OpenStreetMap ----------
+import "./layout.js";
+import { $, $$, escapeHTML, debounce, distanceKm } from "./utils.js";
+
+// ---------- 1. Settings ----------
 const SERVICE_TYPES = {
-  "GP":       { tag: '["amenity"="doctors"]',  icon: "bi-person-badge", color: "#0b7a75" },
-  "Pharmacy": { tag: '["amenity"="pharmacy"]', icon: "bi-capsule",      color: "#3b82f6" },
-  "Dentist":  { tag: '["amenity"="dentist"]',  icon: "bi-emoji-smile",  color: "#f59e0b" },
-  "Hospital": { tag: '["amenity"="hospital"]', icon: "bi-hospital",     color: "#ef4444" },
-  "Clinic":   { tag: '["amenity"="clinic"]',   icon: "bi-plus-square",  color: "#8b5cf6" },
-  "Optician": { tag: '["shop"="optician"]',    icon: "bi-eye",          color: "#ec4899" }
+  GP:       { osm: ["amenity", "doctors"],  icon: "bi-person-badge", color: "#0b7a75" },
+  Pharmacy: { osm: ["amenity", "pharmacy"], icon: "bi-capsule",      color: "#3b82f6" },
+  Dentist:  { osm: ["amenity", "dentist"],  icon: "bi-emoji-smile",  color: "#f59e0b" },
+  Hospital: { osm: ["amenity", "hospital"], icon: "bi-hospital",     color: "#ef4444" },
+  Clinic:   { osm: ["amenity", "clinic"],   icon: "bi-plus-square",  color: "#8b5cf6" },
+  Optician: { osm: ["shop", "optician"],    icon: "bi-eye",          color: "#ec4899" }
 };
 
-let selectedType = "All";
-let allPlaces = [];      // places found in the last search
-let markers = [];        // map markers
-let searchCentre = null; // { lat, lon }
+// Reverse lookup: "amenity=pharmacy" -> "Pharmacy" (instant instead of many if-statements)
+const TYPE_BY_TAG = new Map(
+  Object.entries(SERVICE_TYPES).map(([type, { osm: [key, value] }]) => [`${key}=${value}`, type])
+);
 
-// ---------- 2. Create the map (starts on London) ----------
+const OVERPASS_SERVERS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter"
+];
+const CACHE_MINUTES = 10;
+const DEFAULT_PLACE = "London";
+
+// ---------- 2. State ----------
+const state = {
+  type: "All",
+  places: [],
+  controller: null // AbortController for the running search
+};
+
+// ---------- 3. Elements ----------
+const els = {
+  form: $("#locationForm"),
+  input: $("#locationInput"),
+  radius: $("#radiusSelect"),
+  status: $("#statusMsg"),
+  list: $("#resultsList"),
+  count: $("#resultCount"),
+  nameFilter: $("#nameFilter"),
+  typeButtons: $("#typeButtons")
+};
+
+// ---------- 4. Map ----------
 const map = L.map("map").setView([51.5074, -0.1278], 12);
-
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19,
   attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
 
+const markerLayer = L.layerGroup().addTo(map); // all service markers
 let centreMarker = null;
+let markers = [];                               // same order as the results list
 
-// ---------- 3. Type filter buttons ----------
-const typeNames = ["All", ...Object.keys(SERVICE_TYPES)];
-document.getElementById("typeButtons").innerHTML = typeNames.map(t =>
-  `<button class="btn btn-sm btn-outline-brand me-1 mb-1 type-btn" data-type="${t}">${t}</button>`).join("");
+// ---------- 5. Status messages ----------
+const spinner = '<span class="spinner-border spinner-border-sm me-1"></span>';
 
-document.querySelectorAll(".type-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    selectedType = btn.dataset.type;
-    showResults();
-  });
-});
-
-// ---------- 4. Status messages ----------
-function setStatus(message, type) {
-  document.getElementById("statusMsg").innerHTML =
-    message ? `<div class="alert alert-${type} py-2 mb-0">${message}</div>` : "";
+function setStatus(message, type = "info", loading = false) {
+  els.status.innerHTML = message
+    ? `<div class="alert alert-${type} py-2 mb-0" role="status">${loading ? spinner : ""}${message}</div>`
+    : "";
 }
 
-// ---------- 5. Turn a postcode or town into latitude/longitude ----------
-async function findLocation(text) {
-  // Try it as a postcode first
-  let res = await fetch("https://api.postcodes.io/postcodes/" + encodeURIComponent(text));
-  if (res.ok) {
-    const data = await res.json();
-    return { lat: data.result.latitude, lon: data.result.longitude, label: data.result.postcode };
+// ---------- 6. Small cache using sessionStorage ----------
+const cache = {
+  get(key) {
+    try {
+      const item = JSON.parse(sessionStorage.getItem(key));
+      return item && Date.now() - item.time < CACHE_MINUTES * 60000 ? item.data : null;
+    } catch { return null; }
+  },
+  set(key, data) {
+    try { sessionStorage.setItem(key, JSON.stringify({ time: Date.now(), data })); } catch { /* full or blocked */ }
   }
+};
 
-  // Otherwise try it as a town or place name
-  res = await fetch("https://api.postcodes.io/places?limit=10&q=" + encodeURIComponent(text));
-  const data = await res.json();
-  if (data.result && data.result.length > 0) {
-    // Prefer an exact name match (e.g. "Leeds" rather than "Leeds Bridge")
-    const place = data.result.find(p => p.name_1.toLowerCase() === text.toLowerCase()) || data.result[0];
-    return { lat: place.latitude, lon: place.longitude, label: place.name_1 };
-  }
-
-  throw new Error("Location not found. Try a full UK postcode or town name.");
+// ---------- 7. APIs ----------
+async function fetchJSON(url, options = {}) {
+  const response = await fetch(url, options);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
 }
 
-// ---------- 6. Get real healthcare places from OpenStreetMap ----------
-async function findServices(lat, lon, radius) {
+// Postcode or town -> { lat, lon, label }
+async function findLocation(text, signal) {
+  const cacheKey = `hh_loc_${text.toLowerCase()}`;
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+
+  let location = null;
+
+  // Looks like a UK postcode? Try the postcode lookup first.
+  if (/^[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$/i.test(text)) {
+    try {
+      const { result } = await fetchJSON(`https://api.postcodes.io/postcodes/${encodeURIComponent(text)}`, { signal });
+      location = { lat: result.latitude, lon: result.longitude, label: result.postcode };
+    } catch (error) {
+      if (error.name === "AbortError") throw error;
+    }
+  }
+
+  // Otherwise search place names, preferring an exact match ("Leeds" not "Leeds Bridge")
+  if (!location) {
+    const { result = [] } = await fetchJSON(`https://api.postcodes.io/places?limit=10&q=${encodeURIComponent(text)}`, { signal });
+    const place = result.find(p => p.name_1.toLowerCase() === text.toLowerCase()) || result[0];
+    if (!place) throw new Error("Location not found. Try a full UK postcode or town name.");
+    location = { lat: place.latitude, lon: place.longitude, label: place.name_1 };
+  }
+
+  cache.set(cacheKey, location);
+  return location;
+}
+
+// Build one Overpass query that asks for every service type at once
+function buildQuery(lat, lon, radius) {
   const parts = Object.values(SERVICE_TYPES)
-    .map(t => `nwr${t.tag}(around:${radius},${lat},${lon});`)
+    .map(({ osm: [key, value] }) => `nwr["${key}"="${value}"](around:${radius},${lat},${lon});`)
     .join("");
-
-  const query = `[out:json][timeout:25];(${parts});out center 150;`;
-
-  const res = await fetch("https://overpass-api.de/api/interpreter", {
-    method: "POST",
-    body: "data=" + encodeURIComponent(query)
-  });
-
-  if (!res.ok) throw new Error("The map data service is busy. Please try again in a minute.");
-
-  const data = await res.json();
-
-  return data.elements
-    .map(el => {
-      const tags = el.tags || {};
-      const placeLat = el.lat || (el.center && el.center.lat);
-      const placeLon = el.lon || (el.center && el.center.lon);
-
-      return {
-        id: el.type + el.id,
-        name: tags.name || "Unnamed service",
-        type: getType(tags),
-        lat: placeLat,
-        lon: placeLon,
-        address: getAddress(tags),
-        phone: tags.phone || tags["contact:phone"] || "",
-        website: tags.website || tags["contact:website"] || "",
-        hours: tags.opening_hours || "",
-        distance: getDistance(lat, lon, placeLat, placeLon)
-      };
-    })
-    .filter(p => p.lat && p.lon && p.type)
-    .sort((a, b) => a.distance - b.distance);
+  return `[out:json][timeout:25];(${parts});out center 150;`;
 }
 
-// Work out which of our types a place belongs to
-function getType(tags) {
-  if (tags.amenity === "doctors") return "GP";
-  if (tags.amenity === "pharmacy") return "Pharmacy";
-  if (tags.amenity === "dentist") return "Dentist";
-  if (tags.amenity === "hospital") return "Hospital";
-  if (tags.amenity === "clinic") return "Clinic";
-  if (tags.shop === "optician") return "Optician";
-  return null;
+// Try each Overpass server until one answers
+async function queryOverpass(query, signal) {
+  for (const server of OVERPASS_SERVERS) {
+    try {
+      return await fetchJSON(server, { method: "POST", body: "data=" + encodeURIComponent(query), signal });
+    } catch (error) {
+      if (error.name === "AbortError") throw error;
+    }
+  }
+  throw new Error("The map data service is busy. Please try again in a minute.");
 }
 
-// Build an address from the OpenStreetMap tags
-function getAddress(tags) {
-  const parts = [
+// Turn raw OpenStreetMap data into clean objects
+function toPlace(element, origin) {
+  const tags = element.tags || {};
+  const lat = element.lat ?? element.center?.lat;
+  const lon = element.lon ?? element.center?.lon;
+
+  const type = TYPE_BY_TAG.get(`amenity=${tags.amenity}`) || TYPE_BY_TAG.get(`shop=${tags.shop}`);
+  if (!type || lat == null || lon == null) return null;
+
+  const name = tags.name || "Unnamed service";
+  const address = [
     [tags["addr:housenumber"], tags["addr:street"]].filter(Boolean).join(" "),
     tags["addr:city"],
     tags["addr:postcode"]
-  ].filter(Boolean);
-  return parts.join(", ");
+  ].filter(Boolean).join(", ");
+
+  return {
+    name, type, lat, lon, address,
+    phone: tags.phone || tags["contact:phone"] || "",
+    website: tags.website || tags["contact:website"] || "",
+    hours: tags.opening_hours || "",
+    distance: distanceKm(origin.lat, origin.lon, lat, lon),
+    searchText: `${name} ${address}`.toLowerCase() // pre-computed for fast filtering
+  };
 }
 
-// Distance between two points in km (Haversine formula)
-function getDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371;
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat / 2) ** 2 +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+async function findServices(lat, lon, radius, signal) {
+  const cacheKey = `hh_svc_${lat.toFixed(3)}_${lon.toFixed(3)}_${radius}`;
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
+
+  const data = await queryOverpass(buildQuery(lat, lon, radius), signal);
+  const places = data.elements
+    .map(el => toPlace(el, { lat, lon }))
+    .filter(Boolean)
+    .sort((a, b) => a.distance - b.distance);
+
+  cache.set(cacheKey, places);
+  return places;
 }
 
-// ---------- 7. Main search ----------
-async function searchArea(lat, lon, label) {
-  const radius = document.getElementById("radiusSelect").value;
-  searchCentre = { lat, lon };
-
-  setStatus('<span class="spinner-border spinner-border-sm"></span> Finding services near ' + escapeHTML(label) + '...', "info");
-  document.getElementById("resultsList").innerHTML = "";
-
-  // Move map and show "You are here" marker
-  map.setView([lat, lon], radius > 2000 ? 13 : 14);
-  if (centreMarker) map.removeLayer(centreMarker);
-  centreMarker = L.marker([lat, lon]).addTo(map).bindPopup("<b>" + escapeHTML(label) + "</b>");
+// ---------- 8. Search flow ----------
+async function search(getLocation) {
+  state.controller?.abort();                 // cancel any search still running
+  state.controller = new AbortController();
+  const { signal } = state.controller;
 
   try {
-    allPlaces = await findServices(lat, lon, radius);
-    setStatus(allPlaces.length + " services found near <b>" + escapeHTML(label) + "</b>.", "success");
-    showResults();
+    setStatus("Looking up location...", "info", true);
+    const { lat, lon, label } = await getLocation(signal);
+
+    const radius = Number(els.radius.value);
+    map.setView([lat, lon], radius > 2000 ? 13 : 14);
+    centreMarker?.remove();
+    centreMarker = L.marker([lat, lon]).addTo(map).bindPopup(`<b>${escapeHTML(label)}</b>`);
+
+    setStatus(`Finding services near ${escapeHTML(label)}...`, "info", true);
+    els.list.innerHTML = "";
+
+    state.places = await findServices(lat, lon, radius, signal);
+    setStatus(`${state.places.length} services found near <b>${escapeHTML(label)}</b>.`, "success");
+    render();
   } catch (error) {
-    setStatus(error.message, "danger");
+    if (error.name === "AbortError") return; // replaced by a newer search – ignore
+    setStatus(escapeHTML(error.message), "danger");
   }
 }
 
-document.getElementById("locationForm").addEventListener("submit", async function (e) {
-  e.preventDefault();
-  const text = document.getElementById("locationInput").value.trim();
-  if (!text) return;
-
-  try {
-    setStatus('<span class="spinner-border spinner-border-sm"></span> Looking up location...', "info");
-    const loc = await findLocation(text);
-    searchArea(loc.lat, loc.lon, loc.label);
-  } catch (error) {
-    setStatus(error.message, "danger");
-  }
+els.form.addEventListener("submit", event => {
+  event.preventDefault();
+  const text = els.input.value.trim();
+  if (text) search(signal => findLocation(text, signal));
 });
 
-// ---------- 8. Use my location (browser GPS) ----------
-document.getElementById("myLocationBtn").addEventListener("click", function () {
-  if (!navigator.geolocation) {
-    setStatus("Your browser does not support location.", "danger");
-    return;
-  }
-  setStatus('<span class="spinner-border spinner-border-sm"></span> Getting your location...', "info");
+$("#myLocationBtn").addEventListener("click", () => {
+  if (!navigator.geolocation) return setStatus("Your browser does not support location.", "danger");
 
+  setStatus("Getting your location...", "info", true);
   navigator.geolocation.getCurrentPosition(
-    pos => searchArea(pos.coords.latitude, pos.coords.longitude, "your location"),
-    () => setStatus("Location permission was blocked. Please type a postcode instead.", "warning")
+    ({ coords }) => search(async () => ({ lat: coords.latitude, lon: coords.longitude, label: "your location" })),
+    () => setStatus("Location permission was blocked. Please type a postcode instead.", "warning"),
+    { timeout: 10000 }
   );
 });
 
-// ---------- 9. Show results on map and in list ----------
-function showResults() {
-  const nameText = document.getElementById("nameFilter").value.toLowerCase();
+// Change of distance re-runs the last search
+els.radius.addEventListener("change", () => els.form.requestSubmit());
 
-  // Highlight active type button
-  document.querySelectorAll(".type-btn").forEach(btn => {
-    btn.classList.toggle("btn-brand", btn.dataset.type === selectedType);
-    btn.classList.toggle("btn-outline-brand", btn.dataset.type !== selectedType);
-  });
+// ---------- 9. Type filter buttons (one listener for all) ----------
+els.typeButtons.innerHTML = ["All", ...Object.keys(SERVICE_TYPES)].map(type =>
+  `<button type="button" class="btn btn-sm me-1 mb-1 type-btn" data-type="${type}">${type}</button>`).join("");
 
-  const places = allPlaces.filter(p =>
-    (selectedType === "All" || p.type === selectedType) &&
-    p.name.toLowerCase().includes(nameText));
+els.typeButtons.addEventListener("click", event => {
+  const button = event.target.closest(".type-btn");
+  if (!button) return;
+  state.type = button.dataset.type;
+  render();
+});
 
-  document.getElementById("resultCount").textContent = places.length + " shown";
+els.nameFilter.addEventListener("input", debounce(render, 200));
 
-  // Remove old markers
-  markers.forEach(m => map.removeLayer(m));
-  markers = [];
+// ---------- 10. Render list + markers ----------
+function resultHTML(place, index) {
+  const { icon, color } = SERVICE_TYPES[place.type];
+  const directions = `https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}`;
+  const safeWebsite = /^https?:\/\//i.test(place.website) ? escapeHTML(place.website) : "";
 
-  const list = document.getElementById("resultsList");
-
-  if (allPlaces.length > 0 && places.length === 0) {
-    list.innerHTML = '<p class="text-muted text-center py-5">No services of this type nearby. Try a bigger distance.</p>';
-    return;
-  }
-
-  list.innerHTML = places.map((p, i) => {
-    const style = SERVICE_TYPES[p.type];
-    const directions = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
-
-    return `
-      <div class="result-item" data-index="${i}">
-        <div class="d-flex justify-content-between">
-          <span class="service-type" style="color:${style.color}"><i class="bi ${style.icon}"></i> ${p.type}</span>
-          <small class="text-muted">${p.distance.toFixed(1)} km</small>
-        </div>
-        <h6 class="fw-bold mt-1 mb-1">${escapeHTML(p.name)}</h6>
-        ${p.address ? `<small class="d-block"><i class="bi bi-geo-alt"></i> ${escapeHTML(p.address)}</small>` : ""}
-        ${p.phone ? `<small class="d-block"><i class="bi bi-telephone"></i> <a href="tel:${escapeHTML(p.phone)}">${escapeHTML(p.phone)}</a></small>` : ""}
-        ${p.hours ? `<small class="d-block"><i class="bi bi-clock"></i> ${escapeHTML(p.hours)}</small>` : ""}
-        <div class="mt-2">
-          <a href="${directions}" target="_blank" class="btn btn-sm btn-outline-brand"><i class="bi bi-sign-turn-right"></i> Directions</a>
-          ${p.website ? `<a href="${escapeHTML(p.website)}" target="_blank" class="btn btn-sm btn-outline-secondary"><i class="bi bi-globe"></i> Website</a>` : ""}
-          <a href="appointments.html?service=${encodeURIComponent(p.name)}" class="btn btn-sm btn-brand"><i class="bi bi-calendar-plus"></i> Book</a>
-        </div>
-      </div>`;
-  }).join("");
-
-  // Add a coloured marker for each place
-  places.forEach((p, i) => {
-    const marker = L.circleMarker([p.lat, p.lon], {
-      radius: 8,
-      color: "#fff",
-      weight: 2,
-      fillColor: SERVICE_TYPES[p.type].color,
-      fillOpacity: 0.9
-    }).addTo(map).bindPopup(`<b>${escapeHTML(p.name)}</b><br>${p.type} · ${p.distance.toFixed(1)} km`);
-
-    markers.push(marker);
-  });
-
-  // Clicking a result shows it on the map
-  document.querySelectorAll(".result-item").forEach(item => {
-    item.addEventListener("click", function (e) {
-      if (e.target.closest("a")) return; // don't hijack button clicks
-      const i = Number(this.dataset.index);
-      map.setView([places[i].lat, places[i].lon], 16);
-      markers[i].openPopup();
-
-      document.querySelectorAll(".result-item").forEach(r => r.classList.remove("active"));
-      this.classList.add("active");
-    });
-  });
+  return `
+    <div class="result-item" data-index="${index}" tabindex="0">
+      <div class="d-flex justify-content-between">
+        <span class="service-type" style="color:${color}"><i class="bi ${icon}"></i> ${place.type}</span>
+        <small class="text-muted">${place.distance.toFixed(1)} km</small>
+      </div>
+      <h6 class="fw-bold mt-1 mb-1">${escapeHTML(place.name)}</h6>
+      ${place.address ? `<small class="d-block"><i class="bi bi-geo-alt"></i> ${escapeHTML(place.address)}</small>` : ""}
+      ${place.phone ? `<small class="d-block"><i class="bi bi-telephone"></i> <a href="tel:${escapeHTML(place.phone)}">${escapeHTML(place.phone)}</a></small>` : ""}
+      ${place.hours ? `<small class="d-block"><i class="bi bi-clock"></i> ${escapeHTML(place.hours)}</small>` : ""}
+      <div class="mt-2">
+        <a href="${directions}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-brand"><i class="bi bi-sign-turn-right"></i> Directions</a>
+        ${safeWebsite ? `<a href="${safeWebsite}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary"><i class="bi bi-globe"></i> Website</a>` : ""}
+        <a href="appointments.html?service=${encodeURIComponent(place.name)}" class="btn btn-sm btn-brand"><i class="bi bi-calendar-plus"></i> Book</a>
+      </div>
+    </div>`;
 }
 
-document.getElementById("nameFilter").addEventListener("input", showResults);
+let visible = []; // places currently shown
 
-// ---------- 10. Start ----------
-// If we came from the home page search (?q=...), search that place.
-// Otherwise start with London.
-const params = new URLSearchParams(window.location.search);
-if (params.get("type") && SERVICE_TYPES[params.get("type")]) selectedType = params.get("type");
+function render() {
+  $$(".type-btn", els.typeButtons).forEach(btn => {
+    const active = btn.dataset.type === state.type;
+    btn.classList.toggle("btn-brand", active);
+    btn.classList.toggle("btn-outline-brand", !active);
+  });
 
-const startPlace = params.get("q") || "London";
-document.getElementById("locationInput").value = startPlace;
-document.getElementById("locationForm").requestSubmit();
+  const nameText = els.nameFilter.value.toLowerCase().trim();
+  visible = state.places.filter(p =>
+    (state.type === "All" || p.type === state.type) && p.searchText.includes(nameText));
+
+  els.count.textContent = `${visible.length} shown`;
+
+  // Markers: clear all at once, then add the new ones
+  markerLayer.clearLayers();
+  markers = visible.map(p =>
+    L.circleMarker([p.lat, p.lon], {
+      radius: 8, color: "#fff", weight: 2, fillColor: SERVICE_TYPES[p.type].color, fillOpacity: 0.9
+    })
+      .bindPopup(`<b>${escapeHTML(p.name)}</b><br>${p.type} · ${p.distance.toFixed(1)} km`)
+      .addTo(markerLayer));
+
+  if (!state.places.length) return;
+
+  els.list.innerHTML = visible.length
+    ? visible.map(resultHTML).join("")
+    : '<p class="text-muted text-center py-5">No services of this type nearby. Try a bigger distance.</p>';
+}
+
+// Clicking (or pressing Enter on) a result zooms to it – one listener for the whole list
+function focusResult(item) {
+  const index = Number(item.dataset.index);
+  map.setView([visible[index].lat, visible[index].lon], 16);
+  markers[index].openPopup();
+  $$(".result-item.active", els.list).forEach(r => r.classList.remove("active"));
+  item.classList.add("active");
+}
+
+els.list.addEventListener("click", event => {
+  if (event.target.closest("a")) return; // let buttons/links work normally
+  const item = event.target.closest(".result-item");
+  if (item) focusResult(item);
+});
+
+els.list.addEventListener("keydown", event => {
+  const item = event.target.closest(".result-item");
+  if (item && event.key === "Enter") focusResult(item);
+});
+
+// ---------- 11. Start ----------
+const params = new URLSearchParams(location.search);
+if (SERVICE_TYPES[params.get("type")]) state.type = params.get("type");
+
+render(); // draw the type buttons straight away
+els.input.value = params.get("q") || DEFAULT_PLACE;
+els.form.requestSubmit();

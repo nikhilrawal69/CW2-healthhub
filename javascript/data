@@ -1,10 +1,12 @@
 // =====================================================
-// HealthHub UK - Shared data and helper functions
-// All data here is SAMPLE data for a student project.
+// HealthHub UK - data.js
+// Shared data. Hospital waiting times are SAMPLE data.
 // =====================================================
 
+import { average } from "./utils.js";
+
 // ---------- Hospitals (sample waiting-time data) ----------
-const HOSPITALS = [
+export const HOSPITALS = [
   { name: "Riverside General Hospital",   city: "London",     region: "London",        ae: 165, outpatient: 14, beds: 92 },
   { name: "Thameside University Hospital", city: "London",    region: "London",        ae: 215, outpatient: 18, beds: 96 },
   { name: "Northgate Royal Infirmary",     city: "Manchester", region: "North West",   ae: 240, outpatient: 20, beds: 97 },
@@ -17,72 +19,24 @@ const HOSPITALS = [
   { name: "Tyne Harbour Hospital",         city: "Newcastle",  region: "North East",   ae: 155, outpatient: 12, beds: 90 }
 ];
 
-// ---------- Healthcare services directory (sample) ----------
-const SERVICES = [
-  { name: "Riverside Medical Centre",     type: "GP",          city: "London",     address: "12 River Road, London",          phone: "020 7946 0101", hours: "Mon–Fri 8am–6:30pm" },
-  { name: "Parkview Family Practice",     type: "GP",          city: "Manchester", address: "45 Park Lane, Manchester",       phone: "0161 496 0202", hours: "Mon–Fri 8am–6pm" },
-  { name: "Westfield Surgery",            type: "GP",          city: "Leeds",      address: "8 Westfield Street, Leeds",      phone: "0113 496 0303", hours: "Mon–Fri 8am–6pm" },
-  { name: "HighStreet Pharmacy",          type: "Pharmacy",    city: "London",     address: "101 High Street, London",        phone: "020 7946 0404", hours: "Daily 8am–10pm" },
-  { name: "Green Cross Chemist",          type: "Pharmacy",    city: "Birmingham", address: "22 Market Square, Birmingham",   phone: "0121 496 0505", hours: "Mon–Sat 9am–7pm" },
-  { name: "Harbour Pharmacy",             type: "Pharmacy",    city: "Bristol",    address: "5 Quay Side, Bristol",           phone: "0117 496 0606", hours: "Mon–Sat 9am–6pm" },
-  { name: "Bright Smile Dental",          type: "Dentist",     city: "London",     address: "33 King Street, London",         phone: "020 7946 0707", hours: "Mon–Fri 9am–5pm" },
-  { name: "Northern Dental Care",         type: "Dentist",     city: "Newcastle",  address: "17 Quayside, Newcastle",         phone: "0191 496 0808", hours: "Mon–Fri 9am–5:30pm" },
-  { name: "Riverside General Hospital",   type: "Hospital",    city: "London",     address: "1 Hospital Way, London",         phone: "020 7946 0909", hours: "Open 24 hours" },
-  { name: "Northgate Royal Infirmary",    type: "Hospital",    city: "Manchester", address: "200 Oxford Road, Manchester",    phone: "0161 496 1010", hours: "Open 24 hours" },
-  { name: "Calm Minds Wellbeing Centre",  type: "Mental Health", city: "Leeds",    address: "9 Hope Street, Leeds",           phone: "0113 496 1111", hours: "Mon–Fri 9am–8pm" },
-  { name: "Open Door Talking Therapies",  type: "Mental Health", city: "Birmingham", address: "60 New Street, Birmingham",    phone: "0121 496 1212", hours: "Mon–Sat 9am–7pm" }
-];
-
 // ---------- Appointment types ----------
-const APPOINTMENT_TYPES = [
+export const APPOINTMENT_TYPES = [
   { name: "GP consultation",       icon: "bi-person-badge",   color: "#0b7a75", duration: "10–15 mins", desc: "See a GP about general health problems or new symptoms." },
   { name: "Nurse appointment",     icon: "bi-bandaid",        color: "#3b82f6", duration: "10–20 mins", desc: "Dressings, blood pressure checks, smear tests and health checks." },
   { name: "Blood test",            icon: "bi-droplet",        color: "#ef4444", duration: "5–10 mins",  desc: "A quick blood sample, usually requested by your GP." },
   { name: "Vaccination",           icon: "bi-shield-plus",    color: "#10b981", duration: "10 mins",    desc: "Flu, COVID-19, travel and other routine vaccines." },
-  { name: "Pharmacy consultation", icon: "bi-capsule",        color: "#f59e0b", duration: "10 mins",    desc: "Advice from a pharmacist on minor illnesses and medicines." },
   { name: "Dental check-up",       icon: "bi-emoji-smile",    color: "#ec4899", duration: "20–30 mins", desc: "Routine check of your teeth and gums." },
   { name: "Eye test",              icon: "bi-eye",            color: "#6366f1", duration: "20–30 mins", desc: "Sight test and eye health check with an optician." },
   { name: "Physiotherapy",         icon: "bi-person-walking", color: "#14b8a6", duration: "30–45 mins", desc: "Help with joint, muscle and back pain or injury recovery." },
   { name: "Mental health support", icon: "bi-chat-heart",     color: "#8b5cf6", duration: "45–60 mins", desc: "Talking therapy or a check-in for stress, anxiety or low mood." }
 ];
 
-// ---------- Appointment helpers (LocalStorage) ----------
-function getAppointments() {
-  return JSON.parse(localStorage.getItem("hh_appointments")) || [];
-}
+// ---------- Derived values (calculated once, reused everywhere) ----------
+export const AVG_AE_WAIT = average(HOSPITALS, "ae");
 
-function saveAppointments(list) {
-  localStorage.setItem("hh_appointments", JSON.stringify(list));
-}
-
-function getUpcomingAppointments() {
-  const now = new Date();
-  return getAppointments()
-    .filter(a => new Date(a.date + "T" + a.time) >= now)
-    .sort((a, b) => new Date(a.date + "T" + a.time) - new Date(b.date + "T" + b.time));
-}
-
-// ---------- General helpers ----------
-function formatDate(date, time) {
-  const d = new Date(date + "T" + (time || "00:00"));
-  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) +
-         (time ? " at " + time : "");
-}
-
-// Stops user input from being treated as HTML
-function escapeHTML(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
-}
-
-function waitBadge(minutes) {
-  if (minutes < 150) return '<span class="badge bg-success">Short</span>';
-  if (minutes < 210) return '<span class="badge bg-warning text-dark">Moderate</span>';
-  return '<span class="badge bg-danger">Long</span>';
-}
-
-function averageAEWait() {
-  const total = HOSPITALS.reduce((sum, h) => sum + h.ae, 0);
-  return Math.round(total / HOSPITALS.length);
+// One place that decides the colour/label for a waiting time
+export function waitStatus(minutes) {
+  if (minutes < 150) return { label: "Short",    badge: "bg-success",         color: "#198754" };
+  if (minutes < 210) return { label: "Moderate", badge: "bg-warning text-dark", color: "#ffc107" };
+  return                    { label: "Long",     badge: "bg-danger",          color: "#dc3545" };
 }

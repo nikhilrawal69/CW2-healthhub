@@ -1,187 +1,189 @@
-
 // =====================================================
-// HealthHub UK - Appointments page (Create, Read, Update, Delete)
+// HealthHub UK - appointments.js (Create, Read, Update, Delete)
 // =====================================================
 
-const form = document.getElementById("apptForm");
-const typeSelect = document.getElementById("apptType");
-const serviceSelect = document.getElementById("apptService");
-const dateInput = document.getElementById("apptDate");
-let editingId = null; // holds the id when editing
+import "./layout.js";
+import { $, $$, escapeHTML, formatDate, toDate, todayISO, debounce } from "./utils.js";
+import { storage, Appointments } from "./storage.js";
+import { APPOINTMENT_TYPES } from "./data.js";
 
-// ---------- 1. Fill dropdowns ----------
-typeSelect.innerHTML = APPOINTMENT_TYPES.map(t => `<option>${t.name}</option>`).join("");
-serviceSelect.innerHTML = SERVICES.map(s => `<option>${s.name}</option>`).join("");
+// ---------- Cache DOM elements once ----------
+const form = $("#apptForm");
+const fields = {
+  name:    $("#patientName"),
+  type:    $("#apptType"),
+  service: $("#apptService"),
+  date:    $("#apptDate"),
+  time:    $("#apptTime"),
+  notes:   $("#apptNotes")
+};
+const typeCards = $("#typeCards");
+const table = $("#apptTable");
 
-// ---------- 1b. Appointment type cards ----------
-document.getElementById("typeCards").innerHTML = APPOINTMENT_TYPES.map(t => `
-  <div class="col-sm-6 col-lg-4">
-    <button type="button" class="type-card w-100" data-type="${t.name}">
+let editingId = null;
+
+// Quick lookup of a type by name (Map is faster than searching an array each time)
+const typesByName = new Map(APPOINTMENT_TYPES.map(t => [t.name, t]));
+
+// ---------- 1. Setup ----------
+fields.date.min = todayISO(); // no past dates
+fields.name.value = storage.get("name", "");
+
+// Make sure a service exists in the dropdown (e.g. one picked on the Directory page)
+function ensureServiceOption(name) {
+  if (!name) return;
+  const exists = [...fields.service.options].some(option => option.value === name);
+  if (!exists) fields.service.prepend(new Option(name, name));
+  fields.service.value = name;
+}
+
+ensureServiceOption(new URLSearchParams(location.search).get("service"));
+
+// ---------- 2. Appointment type cards ----------
+typeCards.innerHTML = APPOINTMENT_TYPES.map(t => `
+  <div class="col-sm-6 col-lg-3">
+    <button type="button" class="type-card w-100" data-type="${escapeHTML(t.name)}">
       <span class="type-icon" style="background:${t.color}1a; color:${t.color};">
         <i class="bi ${t.icon}"></i>
       </span>
       <span class="text-start">
-        <span class="d-block fw-bold">${t.name}</span>
+        <span class="d-block fw-bold">${escapeHTML(t.name)}</span>
         <small class="text-muted"><i class="bi bi-clock"></i> ${t.duration}</small>
       </span>
     </button>
-  </div>
-`).join("");
+  </div>`).join("");
 
-// Show details of the selected type and highlight its card
 function showTypeInfo() {
-  const type = APPOINTMENT_TYPES.find(t => t.name === typeSelect.value);
-  document.getElementById("typeInfo").textContent = type ? type.desc + " (" + type.duration + ")" : "";
-
-  document.querySelectorAll(".type-card").forEach(card => {
-    card.classList.toggle("selected", card.dataset.type === typeSelect.value);
-  });
+  const type = typesByName.get(fields.type.value);
+  $("#typeInfo").textContent = type ? `${type.desc} (${type.duration})` : "";
+  $$(".type-card", typeCards).forEach(card =>
+    card.classList.toggle("selected", card.dataset.type === fields.type.value));
 }
 
-document.querySelectorAll(".type-card").forEach(card => {
-  card.addEventListener("click", function () {
-    typeSelect.value = this.dataset.type;
-    showTypeInfo();
-    document.getElementById("apptForm").scrollIntoView({ behavior: "smooth" });
-  });
+// One click listener for all cards (event delegation)
+typeCards.addEventListener("click", event => {
+  const card = event.target.closest(".type-card");
+  if (!card) return;
+  fields.type.value = card.dataset.type;
+  showTypeInfo();
+  form.scrollIntoView({ behavior: "smooth" });
 });
 
-typeSelect.addEventListener("change", showTypeInfo);
+fields.type.addEventListener("change", showTypeInfo);
 showTypeInfo();
 
-// Stop past dates being picked
-dateInput.min = new Date().toISOString().slice(0, 10);
-
-// Pre-select a service if we came from the directory page (?service=...)
-const params = new URLSearchParams(window.location.search);
-if (params.get("service")) serviceSelect.value = params.get("service");
-
-// Fill name from dashboard if saved
-document.getElementById("patientName").value = localStorage.getItem("hh_name") || "";
-
-// ---------- 2. Show a message ----------
-function showAlert(message, type) {
-  document.getElementById("formAlert").innerHTML =
-    `<div class="alert alert-${type} py-2">${message}</div>`;
-  setTimeout(() => { document.getElementById("formAlert").innerHTML = ""; }, 3000);
+// ---------- 3. Alerts ----------
+let alertTimer;
+function showAlert(message, type = "success") {
+  $("#formAlert").innerHTML = `<div class="alert alert-${type} py-2" role="alert">${message}</div>`;
+  clearTimeout(alertTimer);
+  alertTimer = setTimeout(() => ($("#formAlert").innerHTML = ""), 3000);
 }
 
-// ---------- 3. Save (add or edit) ----------
-form.addEventListener("submit", function (e) {
-  e.preventDefault();
+// ---------- 4. Save (add or edit) ----------
+form.addEventListener("submit", event => {
+  event.preventDefault();
 
-  const appt = {
-    id: editingId || Date.now(),
-    name: document.getElementById("patientName").value.trim(),
-    type: typeSelect.value,
-    service: serviceSelect.value,
-    date: dateInput.value,
-    time: document.getElementById("apptTime").value,
-    notes: document.getElementById("apptNotes").value.trim()
-  };
+  // Read all field values into one object
+  const appointment = Object.fromEntries(
+    Object.entries(fields).map(([key, input]) => [key, input.value.trim()])
+  );
+  appointment.id = editingId ?? Date.now();
 
-  // Check the date/time is in the future
-  if (new Date(appt.date + "T" + appt.time) < new Date()) {
+  if (toDate(appointment.date, appointment.time) < new Date()) {
     showAlert("Please choose a future date and time.", "danger");
     return;
   }
 
-  let list = getAppointments();
-
   if (editingId) {
-    list = list.map(a => (a.id === editingId ? appt : a));
-    showAlert("Appointment updated.", "success");
+    Appointments.update(appointment);
+    showAlert("Appointment updated.");
   } else {
-    list.push(appt);
-    showAlert("Appointment booked!", "success");
+    Appointments.add(appointment);
+    showAlert("Appointment booked!");
   }
 
-  saveAppointments(list);
   resetForm();
   renderTable();
 });
 
-// ---------- 4. Edit ----------
+// ---------- 5. Edit / reset ----------
+function setFormMode(editing) {
+  $("#formTitle").innerHTML = editing
+    ? '<i class="bi bi-pencil-square text-brand"></i> Edit Appointment'
+    : '<i class="bi bi-calendar-plus text-brand"></i> Book Appointment';
+  $("#submitBtn").textContent = editing ? "Save Changes" : "Book Appointment";
+  $("#cancelEdit").classList.toggle("d-none", !editing);
+}
+
 function editAppointment(id) {
-  const appt = getAppointments().find(a => a.id === id);
-  if (!appt) return;
+  const appointment = Appointments.find(id);
+  if (!appointment) return;
 
-  editingId = id;
-  document.getElementById("patientName").value = appt.name;
-  typeSelect.value = appt.type;
-  serviceSelect.value = appt.service;
-  dateInput.value = appt.date;
-  document.getElementById("apptTime").value = appt.time;
-  document.getElementById("apptNotes").value = appt.notes;
+  editingId = appointment.id;
+  ensureServiceOption(appointment.service);
+  Object.entries(fields).forEach(([key, input]) => {
+    if (key !== "service") input.value = appointment[key] ?? "";
+  });
+
   showTypeInfo();
-
-  document.getElementById("formTitle").innerHTML = '<i class="bi bi-pencil-square text-brand"></i> Edit Appointment';
-  document.getElementById("submitBtn").textContent = "Save Changes";
-  document.getElementById("cancelEdit").classList.remove("d-none");
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  setFormMode(true);
+  form.scrollIntoView({ behavior: "smooth" });
 }
 
-// ---------- 5. Delete ----------
-function deleteAppointment(id) {
-  if (!confirm("Cancel this appointment?")) return;
-  saveAppointments(getAppointments().filter(a => a.id !== id));
-  renderTable();
-}
-
-// ---------- 6. Reset form ----------
 function resetForm() {
   editingId = null;
   form.reset();
+  fields.name.value = storage.get("name", "");
   showTypeInfo();
-  document.getElementById("patientName").value = localStorage.getItem("hh_name") || "";
-  document.getElementById("formTitle").innerHTML = '<i class="bi bi-calendar-plus text-brand"></i> Book Appointment';
-  document.getElementById("submitBtn").textContent = "Book Appointment";
-  document.getElementById("cancelEdit").classList.add("d-none");
+  setFormMode(false);
 }
 
-document.getElementById("cancelEdit").addEventListener("click", resetForm);
+$("#cancelEdit").addEventListener("click", resetForm);
 
-// ---------- 7. Show table ----------
+// ---------- 6. Table ----------
 function renderTable() {
-  const search = document.getElementById("searchAppt").value.toLowerCase();
-  const filter = document.getElementById("filterAppt").value;
-  const now = new Date();
+  const search = $("#searchAppt").value.toLowerCase();
+  const filter = $("#filterAppt").value;
+  const now = Date.now();
 
-  let list = getAppointments().sort((a, b) =>
-    new Date(a.date + "T" + a.time) - new Date(b.date + "T" + b.time));
+  const rows = Appointments.sorted()
+    .map(a => ({ ...a, upcoming: Appointments.isUpcoming(a, now) })) // work out status once
+    .filter(a => `${a.name} ${a.type} ${a.service}`.toLowerCase().includes(search))
+    .filter(a => filter === "all" || (filter === "upcoming") === a.upcoming);
 
-  // Filter by search text
-  list = list.filter(a =>
-    (a.name + a.type + a.service).toLowerCase().includes(search));
+  $("#emptyMsg").hidden = rows.length > 0;
 
-  // Filter by upcoming / past
-  list = list.filter(a => {
-    const isUpcoming = new Date(a.date + "T" + a.time) >= now;
-    if (filter === "upcoming") return isUpcoming;
-    if (filter === "past") return !isUpcoming;
-    return true;
-  });
-
-  document.getElementById("emptyMsg").style.display = list.length === 0 ? "block" : "none";
-
-  document.getElementById("apptTable").innerHTML = list.map(a => {
-    const isUpcoming = new Date(a.date + "T" + a.time) >= now;
-    return `
-      <tr>
-        <td>${escapeHTML(a.name)}</td>
-        <td>${escapeHTML(a.type)}</td>
-        <td>${escapeHTML(a.service)}</td>
-        <td>${formatDate(a.date, a.time)}</td>
-        <td>${isUpcoming ? '<span class="badge bg-success">Upcoming</span>' : '<span class="badge bg-secondary">Past</span>'}</td>
-        <td class="text-end">
-          ${isUpcoming ? `<button class="btn btn-sm btn-outline-primary" onclick="editAppointment(${a.id})" title="Edit"><i class="bi bi-pencil"></i></button>` : ""}
-          <button class="btn btn-sm btn-outline-danger" onclick="deleteAppointment(${a.id})" title="Delete"><i class="bi bi-trash"></i></button>
-        </td>
-      </tr>`;
-  }).join("");
+  table.innerHTML = rows.map(a => `
+    <tr>
+      <td>${escapeHTML(a.name)}</td>
+      <td>${escapeHTML(a.type)}</td>
+      <td>${escapeHTML(a.service)}</td>
+      <td>${formatDate(a.date, a.time)}</td>
+      <td><span class="badge ${a.upcoming ? "bg-success" : "bg-secondary"}">${a.upcoming ? "Upcoming" : "Past"}</span></td>
+      <td class="text-end">
+        ${a.upcoming ? `<button class="btn btn-sm btn-outline-primary" data-action="edit" data-id="${a.id}" title="Edit"><i class="bi bi-pencil"></i></button>` : ""}
+        <button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${a.id}" title="Delete"><i class="bi bi-trash"></i></button>
+      </td>
+    </tr>`).join("");
 }
 
-document.getElementById("searchAppt").addEventListener("input", renderTable);
-document.getElementById("filterAppt").addEventListener("change", renderTable);
+// One listener handles every Edit/Delete button (no inline onclick needed)
+table.addEventListener("click", event => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+
+  const { action, id } = button.dataset;
+  if (action === "edit") editAppointment(id);
+  if (action === "delete" && confirm("Cancel this appointment?")) {
+    Appointments.remove(id);
+    if (String(editingId) === id) resetForm();
+    renderTable();
+  }
+});
+
+// Search waits until typing stops (debounce) so the table isn't rebuilt on every key
+$("#searchAppt").addEventListener("input", debounce(renderTable, 200));
+$("#filterAppt").addEventListener("change", renderTable);
 
 renderTable();

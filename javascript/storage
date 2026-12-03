@@ -1,0 +1,79 @@
+// =====================================================
+// HealthHub UK - storage.js
+// One safe place for all LocalStorage reading and writing.
+// =====================================================
+
+import { toDate } from "./utils.js";
+
+const PREFIX = "hh_";
+
+export const storage = {
+  get(key, fallback = null) {
+    try {
+      const raw = localStorage.getItem(PREFIX + key);
+      if (raw === null) return fallback;
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return raw; // plain text value (e.g. a saved name)
+      }
+    } catch {
+      return fallback; // storage blocked (e.g. private mode)
+    }
+  },
+
+  set(key, value) {
+    try {
+      localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    } catch (error) {
+      console.warn("Could not save to LocalStorage:", error);
+    }
+  },
+
+  remove(key) {
+    try { localStorage.removeItem(PREFIX + key); } catch { /* ignore */ }
+  }
+};
+
+// ---------- Appointment "database" ----------
+const byDate = (a, b) => toDate(a.date, a.time) - toDate(b.date, b.time);
+const sameId = (a, b) => String(a) === String(b);
+
+export const Appointments = {
+  all() {
+    return storage.get("appointments", []);
+  },
+
+  save(list) {
+    storage.set("appointments", list);
+  },
+
+  find(id) {
+    return this.all().find(a => sameId(a.id, id));
+  },
+
+  add(appointment) {
+    this.save([...this.all(), appointment]);
+  },
+
+  update(appointment) {
+    this.save(this.all().map(a => (sameId(a.id, appointment.id) ? appointment : a)));
+  },
+
+  remove(id) {
+    this.save(this.all().filter(a => !sameId(a.id, id)));
+  },
+
+  isUpcoming(appointment, now = Date.now()) {
+    return toDate(appointment.date, appointment.time).getTime() >= now;
+  },
+
+  sorted() {
+    return this.all().sort(byDate);
+  },
+
+  upcoming() {
+    const now = Date.now();
+    return this.sorted().filter(a => this.isUpcoming(a, now));
+  }
+};

@@ -1,0 +1,80 @@
+// =====================================================
+// HealthHub UK - utils.js
+// Small reusable helper functions shared by every page.
+// =====================================================
+
+// ---------- DOM shortcuts ----------
+export const $ = (selector, root = document) => root.querySelector(selector);
+export const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+// ---------- Security: stop user/API text being run as HTML ----------
+const HTML_ESCAPES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+export const escapeHTML = (value = "") => String(value).replace(/[&<>"']/g, ch => HTML_ESCAPES[ch]);
+
+// Escape text so it can be used safely inside a RegExp
+export const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// ---------- Performance: wait until the user stops typing ----------
+export function debounce(fn, delay = 250) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
+}
+
+// ---------- Dates ----------
+// Formatters are created once and reused (creating them is slow)
+const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short", day: "numeric", month: "short", year: "numeric"
+});
+const shortDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short", day: "numeric", month: "short"
+});
+
+export const toDate = (date, time = "00:00") => new Date(`${date}T${time}`);
+export const formatDate = (date, time) => dateFormatter.format(toDate(date, time)) + (time ? ` at ${time}` : "");
+export const formatToday = () => shortDateFormatter.format(new Date());
+export const todayISO = () => new Date().toISOString().slice(0, 10);
+
+// ---------- Maths ----------
+export const average = (list, key) =>
+  list.length ? Math.round(list.reduce((sum, item) => sum + item[key], 0) / list.length) : 0;
+
+// Distance between two points on Earth in km (Haversine formula)
+export function distanceKm(lat1, lon1, lat2, lon2) {
+  const toRad = deg => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// ---------- Animation: smooth count-up using the browser's frame timer ----------
+export function countUp(element, target, duration = 1000) {
+  if (document.body.classList.contains("reduce-motion")) {
+    element.textContent = target.toLocaleString("en-GB");
+    return;
+  }
+  const start = performance.now();
+  const step = now => {
+    const progress = Math.min((now - start) / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3); // ease-out
+    element.textContent = Math.round(target * eased).toLocaleString("en-GB");
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// Run a callback once, the first time an element scrolls into view
+export function onFirstView(element, callback) {
+  if (!("IntersectionObserver" in window)) return callback();
+  const observer = new IntersectionObserver(entries => {
+    if (entries[0].isIntersecting) {
+      callback();
+      observer.disconnect();
+    }
+  }, { threshold: 0.4 });
+  observer.observe(element);
+}

@@ -1,176 +1,165 @@
+// =====================================================
+// HealthHub UK - assistant.js (Simulated AI health assistant)
+// Uses pre-built regular expressions to match whole words,
+// scores every topic, and replies with the best match.
+// =====================================================
 
-const chatBox = document.getElementById("chatBox");
-const chatInput = document.getElementById("chatInput");
+import "./layout.js";
+import { $, escapeRegex } from "./utils.js";
 
-// ---------- 1. Emergency words (checked first) ----------
-const EMERGENCY_WORDS = [
-  "chest pain", "can't breathe", "cannot breathe", "not breathing", "unconscious",
-  "stroke", "severe bleeding", "heart attack", "seizure", "overdose", "choking"
-];
+const chatBox = $("#chatBox");
+const chatInput = $("#chatInput");
+const HISTORY_KEY = "hh_chat_history";
 
-const CRISIS_WORDS = ["suicide", "kill myself", "end my life", "self harm", "self-harm", "want to die"];
+// Build one regex from a list of words/phrases, matching whole words only
+// (so "cold" matches "a cold" but not "scold")
+const wordsRegex = (words, flags = "gi") => new RegExp(`\\b(${words.map(escapeRegex).join("|")})\\b`, flags);
 
-// ---------- 2. Knowledge base ----------
-const KNOWLEDGE = [
+// ---------- 1. Safety checks (always run first) ----------
+const SAFETY_RULES = [
   {
-    topic: "Headache",
-    keywords: ["headache", "head ache", "migraine"],
-    answer: "Most headaches get better on their own.\n• Rest and drink plenty of water\n• Over-the-counter painkillers can help – always follow the label\n• Contact NHS 111 or your GP if headaches are severe, keep coming back, or come with a stiff neck, rash or confusion."
+    regex: wordsRegex(["suicide", "kill myself", "end my life", "self harm", "self-harm", "want to die"], "i"),
+    reply: "I'm sorry you're feeling this way. You don't have to go through it alone.\n• If you are in immediate danger, call 999 now\n• Call Samaritans free on 116 123, any time, day or night\n• You can also call NHS 111 and choose the mental health option."
   },
   {
-    topic: "Cold & flu",
-    keywords: ["cold", "flu", "runny nose", "sore throat", "cough"],
-    answer: "Colds and flu usually clear up in 1–2 weeks.\n• Rest, keep warm and drink fluids\n• A pharmacist can recommend remedies\n• See a GP if symptoms last more than 3 weeks or you're worried."
-  },
-  {
-    topic: "Fever",
-    keywords: ["fever", "temperature", "high temp"],
-    answer: "A high temperature is usually 38°C or above.\n• Rest and drink plenty of fluids\n• Paracetamol or ibuprofen can help – follow the label\n• Call NHS 111 if it doesn't come down, or if a baby under 3 months has a temperature."
-  },
-  {
-    topic: "Sleep",
-    keywords: ["sleep", "insomnia", "tired", "can't sleep"],
-    answer: "Tips for better sleep:\n• Go to bed and wake up at the same times\n• Avoid screens and caffeine before bed\n• Keep your bedroom cool, dark and quiet\n• Speak to a GP if poor sleep lasts for months."
-  },
-  {
-    topic: "Stress & anxiety",
-    keywords: ["stress", "anxious", "anxiety", "worried", "low mood", "depressed"],
-    answer: "Feeling stressed or anxious is common.\n• Try breathing exercises and regular activity\n• Talk to someone you trust\n• You can refer yourself to NHS talking therapies, or speak to your GP.\nSee the Mental Health section in our Directory."
-  },
-  {
-    topic: "Healthy eating",
-    keywords: ["diet", "eat", "food", "nutrition", "weight"],
-    answer: "A balanced diet includes:\n• At least 5 portions of fruit and veg a day\n• Wholegrain starchy foods\n• Some protein like beans, fish, eggs or meat\n• Less salt, sugar and saturated fat."
-  },
-  {
-    topic: "Exercise",
-    keywords: ["exercise", "fitness", "workout", "active", "walk"],
-    answer: "Adults should aim for:\n• 150 minutes of moderate activity a week (e.g. brisk walking)\n• Strength activities on 2 days a week\n• Less time sitting down."
-  },
-  {
-    topic: "Booking appointments",
-    keywords: ["appointment", "book", "gp", "doctor"],
-    answer: "You can book, edit or cancel appointments on our Appointments page.\nTip: for minor illnesses, a pharmacist can often help without an appointment."
-  },
-  {
-    topic: "Waiting times",
-    keywords: ["wait", "waiting", "a&e", "a and e", "queue"],
-    answer: "Check the Waiting Times page to compare A&E and outpatient waits by hospital and region. Early mornings are usually quieter."
-  },
-  {
-    topic: "Pharmacy",
-    keywords: ["pharmacy", "pharmacist", "chemist", "medicine", "prescription"],
-    answer: "Pharmacists can advise on minor illnesses and medicines. Find one near you on the Directory page."
-  },
-  {
-    topic: "Allergies",
-    keywords: ["allergy", "allergies", "hay fever", "rash", "itchy"],
-    answer: "Mild allergies like hay fever can often be treated with antihistamines from a pharmacy.\nCall 999 if someone has swelling of the face or throat, or difficulty breathing."
-  },
-  {
-    topic: "Hand washing",
-    keywords: ["hand", "germs", "hygiene", "infection"],
-    answer: "Wash your hands with soap and water for at least 20 seconds, especially before eating and after using the toilet."
+    regex: wordsRegex(["chest pain", "can't breathe", "cannot breathe", "not breathing", "unconscious",
+                       "stroke", "severe bleeding", "heart attack", "seizure", "overdose", "choking"], "i"),
+    reply: "⚠️ This could be a medical emergency.\nPlease call 999 now or go to your nearest A&E."
   }
 ];
 
+// ---------- 2. Knowledge base (regexes are compiled once, at start-up) ----------
+const KNOWLEDGE = [
+  { topic: "Headache", keywords: ["headache", "head ache", "migraine"],
+    answer: "Most headaches get better on their own.\n• Rest and drink plenty of water\n• Over-the-counter painkillers can help – always follow the label\n• Contact NHS 111 or your GP if headaches are severe, keep coming back, or come with a stiff neck, rash or confusion." },
+  { topic: "Cold & flu", keywords: ["cold", "flu", "runny nose", "sore throat", "cough"],
+    answer: "Colds and flu usually clear up in 1–2 weeks.\n• Rest, keep warm and drink fluids\n• A pharmacist can recommend remedies\n• See a GP if symptoms last more than 3 weeks or you're worried." },
+  { topic: "Fever", keywords: ["fever", "temperature", "high temp"],
+    answer: "A high temperature is usually 38°C or above.\n• Rest and drink plenty of fluids\n• Paracetamol or ibuprofen can help – follow the label\n• Call NHS 111 if it doesn't come down, or if a baby under 3 months has a temperature." },
+  { topic: "Sleep", keywords: ["sleep", "insomnia", "tired", "can't sleep"],
+    answer: "Tips for better sleep:\n• Go to bed and wake up at the same times\n• Avoid screens and caffeine before bed\n• Keep your bedroom cool, dark and quiet\n• Speak to a GP if poor sleep lasts for months." },
+  { topic: "Stress & anxiety", keywords: ["stress", "stressed", "anxious", "anxiety", "worried", "low mood", "depressed"],
+    answer: "Feeling stressed or anxious is common.\n• Try breathing exercises and regular activity\n• Talk to someone you trust\n• You can refer yourself to NHS talking therapies, or speak to your GP.\nSee the Mental Health section in our Directory." },
+  { topic: "Healthy eating", keywords: ["diet", "eat", "eating", "food", "nutrition", "weight"],
+    answer: "A balanced diet includes:\n• At least 5 portions of fruit and veg a day\n• Wholegrain starchy foods\n• Some protein like beans, fish, eggs or meat\n• Less salt, sugar and saturated fat." },
+  { topic: "Exercise", keywords: ["exercise", "fitness", "workout", "active", "walk", "walking"],
+    answer: "Adults should aim for:\n• 150 minutes of moderate activity a week (e.g. brisk walking)\n• Strength activities on 2 days a week\n• Less time sitting down." },
+  { topic: "Booking appointments", keywords: ["appointment", "appointments", "book", "booking", "gp", "doctor"],
+    answer: "You can book, edit or cancel appointments on our Appointments page.\nTip: for minor illnesses, a pharmacist can often help without an appointment." },
+  { topic: "Waiting times", keywords: ["wait", "waiting", "a&e", "a and e", "queue"],
+    answer: "Check the Waiting Times page to compare A&E and outpatient waits by hospital and region. Early mornings are usually quieter." },
+  { topic: "Pharmacy", keywords: ["pharmacy", "pharmacist", "chemist", "medicine", "medicines", "prescription"],
+    answer: "Pharmacists can advise on minor illnesses and medicines. Find one near you on the Directory page." },
+  { topic: "Allergies", keywords: ["allergy", "allergies", "hay fever", "rash", "itchy"],
+    answer: "Mild allergies like hay fever can often be treated with antihistamines from a pharmacy.\nCall 999 if someone has swelling of the face or throat, or difficulty breathing." },
+  { topic: "Hand washing", keywords: ["hand", "hands", "germs", "hygiene", "infection"],
+    answer: "Wash your hands with soap and water for at least 20 seconds, especially before eating and after using the toilet." }
+].map(item => ({ ...item, regex: wordsRegex(item.keywords) }));
+
+const SMALL_TALK = [
+  { regex: /^\s*(hi|hello|hey)\b/i, reply: "Hello! 👋 What health topic can I help you with today?" },
+  { regex: /\bthank/i,              reply: "You're welcome! Take care. 💚" }
+];
+
+const FALLBACK = "Sorry, I don't have information on that yet. Try asking about headaches, colds, sleep, stress, diet or exercise.\nFor medical advice, contact NHS 111 or your GP.";
+const WELCOME = "Hi, I'm the HealthHub assistant. 👋\nAsk me a general health question. I can't diagnose conditions – for medical advice contact NHS 111 or your GP.";
 const SUGGESTIONS = ["I have a headache", "Tips for better sleep", "I feel stressed", "How do I book?", "Where is a pharmacy?"];
 
-// ---------- 3. Show topics and suggestion buttons ----------
-document.getElementById("topicList").textContent = KNOWLEDGE.map(k => k.topic).join(", ");
-
-document.getElementById("suggestions").innerHTML = SUGGESTIONS.map(s =>
-  `<button class="btn btn-sm btn-outline-brand suggestion">${s}</button>`).join("");
-
-document.querySelectorAll(".suggestion").forEach(btn => {
-  btn.addEventListener("click", () => sendMessage(btn.textContent));
-});
-
-// ---------- 4. Find the best answer ----------
+// ---------- 3. Find the best reply ----------
 function getReply(question) {
-  const text = question.toLowerCase();
+  const safety = SAFETY_RULES.find(rule => rule.regex.test(question));
+  if (safety) return { type: "emergency", text: safety.reply };
 
-  if (CRISIS_WORDS.some(w => text.includes(w))) {
-    return {
-      type: "emergency",
-      text: "I'm sorry you're feeling this way. You don't have to go through it alone.\n• If you are in immediate danger, call 999 now\n• Call Samaritans free on 116 123, any time, day or night\n• You can also call NHS 111 and choose the mental health option."
-    };
-  }
+  const talk = SMALL_TALK.find(rule => rule.regex.test(question));
+  if (talk) return { type: "bot", text: talk.reply };
 
-  if (EMERGENCY_WORDS.some(w => text.includes(w))) {
-    return {
-      type: "emergency",
-      text: "⚠️ This could be a medical emergency.\nPlease call 999 now or go to your nearest A&E."
-    };
-  }
+  // Score = number of keyword matches; highest score wins
+  const best = KNOWLEDGE
+    .map(item => ({ item, score: (question.match(item.regex) || []).length }))
+    .reduce((top, current) => (current.score > top.score ? current : top), { score: 0 });
 
-  if (["hello", "hi", "hey"].some(w => text.split(" ").includes(w))) {
-    return { type: "bot", text: "Hello! 👋 What health topic can I help you with today?" };
-  }
-
-  if (text.includes("thank")) {
-    return { type: "bot", text: "You're welcome! Take care. 💚" };
-  }
-
-  // Score each topic by how many keywords match
-  let best = null;
-  let bestScore = 0;
-  KNOWLEDGE.forEach(item => {
-    const score = item.keywords.filter(k => text.includes(k)).length;
-    if (score > bestScore) {
-      best = item;
-      bestScore = score;
-    }
-  });
-
-  if (best) return { type: "bot", text: best.answer };
-
-  return {
-    type: "bot",
-    text: "Sorry, I don't have information on that yet. Try asking about headaches, colds, sleep, stress, diet or exercise.\nFor medical advice, contact NHS 111 or your GP."
-  };
+  return { type: "bot", text: best.score ? best.item.answer : FALLBACK };
 }
 
-// ---------- 5. Add message to the chat ----------
-function addMessage(text, type) {
-  const div = document.createElement("div");
-  div.className = "msg " + type;
-  div.textContent = text;
-  chatBox.appendChild(div);
+// ---------- 4. Chat history (kept for this browser tab, survives refresh) ----------
+let history = [];
+try { history = JSON.parse(sessionStorage.getItem(HISTORY_KEY)) || []; } catch { history = []; }
+
+const saveHistory = () => {
+  try { sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-50))); } catch { /* ignore */ }
+};
+
+// ---------- 5. Show messages ----------
+function addMessage(text, type, save = true) {
+  const bubble = document.createElement("div");
+  bubble.className = `msg ${type}`;
+  bubble.textContent = text; // textContent = safe, never runs HTML
+  chatBox.append(bubble);
   chatBox.scrollTop = chatBox.scrollHeight;
+
+  if (save) {
+    history.push({ text, type });
+    saveHistory();
+  }
 }
+
+let busy = false;
 
 function sendMessage(text) {
-  if (text.trim() === "") return;
+  text = text.trim();
+  if (!text || busy) return;
+  busy = true;
 
   addMessage(text, "user");
   chatInput.value = "";
 
-  // Show "typing..." dots
   const typing = document.createElement("div");
   typing.className = "msg bot typing";
   typing.innerHTML = "<span></span><span></span><span></span>";
-  chatBox.appendChild(typing);
+  chatBox.append(typing);
   chatBox.scrollTop = chatBox.scrollHeight;
 
-  // Reply after a short delay to feel more natural
+  const reply = getReply(text);
+  // Longer answers "type" a little longer (between 0.5s and 1.5s)
+  const delay = Math.min(1500, 500 + reply.text.length * 3);
+
   setTimeout(() => {
     typing.remove();
-    const reply = getReply(text);
     addMessage(reply.text, reply.type);
-  }, 800);
+    busy = false;
+    chatInput.focus();
+  }, delay);
 }
 
-document.getElementById("chatForm").addEventListener("submit", function (e) {
-  e.preventDefault();
+// ---------- 6. Events ----------
+$("#chatForm").addEventListener("submit", event => {
+  event.preventDefault();
   sendMessage(chatInput.value);
 });
 
-// ---------- 6. Clear chat ----------
+const suggestionBox = $("#suggestions");
+suggestionBox.innerHTML = SUGGESTIONS.map(s =>
+  `<button type="button" class="btn btn-sm btn-outline-brand suggestion">${s}</button>`).join("");
+
+// One listener for all suggestion buttons
+suggestionBox.addEventListener("click", event => {
+  const button = event.target.closest(".suggestion");
+  if (button) sendMessage(button.textContent);
+});
+
+$("#topicList").textContent = KNOWLEDGE.map(k => k.topic).join(", ");
+
 function startChat() {
+  history = [];
   chatBox.innerHTML = "";
-  addMessage("Hi, I'm the HealthHub assistant. 👋\nAsk me a general health question. I can't diagnose conditions – for medical advice contact NHS 111 or your GP.", "bot");
+  addMessage(WELCOME, "bot");
 }
 
-document.getElementById("clearChat").addEventListener("click", startChat);
-startChat();
+$("#clearChat").addEventListener("click", startChat);
+
+// Restore the previous conversation, or start a new one
+if (history.length) {
+  history.forEach(m => addMessage(m.text, m.type, false));
+} else {
+  startChat();
+}

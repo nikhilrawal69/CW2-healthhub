@@ -1,4 +1,13 @@
+// =====================================================
+// HealthHub UK - layout.js
+// Adds the shared header, footer and accessibility panel to every page.
+// Every page script imports this file first.
+// =====================================================
 
+import { $, $$ } from "./utils.js";
+import { storage } from "./storage.js";
+
+// ---------- 1. Header ----------
 const headerHTML = `
   <div class="emergency-bar">
     <i class="bi bi-exclamation-triangle-fill"></i>
@@ -29,7 +38,7 @@ const headerHTML = `
             <li class="nav-item"><a class="nav-link" href="assistant.html">Assistant</a></li>
             <li class="nav-item"><a class="nav-link" href="directory.html">Directory</a></li>
             <li class="nav-item">
-              <button class="nav-link btn btn-link" data-bs-toggle="offcanvas" data-bs-target="#a11yPanel" title="Accessibility settings">
+              <button class="nav-link btn btn-link" type="button" data-bs-toggle="offcanvas" data-bs-target="#a11yPanel" title="Accessibility settings">
                 <i class="bi bi-universal-access-circle fs-5"></i>
               </button>
             </li>
@@ -97,7 +106,7 @@ const footerHTML = `
       </div>
 
       <div class="footer-bottom">
-        <p>&copy; ${new Date().getFullYear()} HealthHub UK. Student project, not part of the NHS. All data is sample data.</p>
+        <p>&copy; ${new Date().getFullYear()} HealthHub UK. Student project, not part of the NHS. Directory data &copy; OpenStreetMap contributors; waiting times are sample data.</p>
       </div>
     </div>
   </footer>
@@ -140,54 +149,88 @@ const a11yHTML = `
 `;
 
 // ---------- 4. Put header, footer and panel on the page ----------
-document.getElementById("header").innerHTML = headerHTML;
-document.getElementById("footer").innerHTML = footerHTML + a11yHTML;
+$("#header").innerHTML = headerHTML;
+$("#footer").innerHTML = footerHTML + a11yHTML;
 
 // Highlight the current page in the menu
-const currentPage = window.location.pathname.split("/").pop() || "index.html";
-document.querySelectorAll(".site-header .nav-link").forEach(link => {
-  if (link.getAttribute("href") === currentPage) link.classList.add("active");
+const currentPage = location.pathname.split("/").pop() || "index.html";
+$$(".site-header .nav-link[href]").forEach(link => {
+  const isActive = link.getAttribute("href") === currentPage;
+  link.classList.toggle("active", isActive);
+  if (isActive) link.setAttribute("aria-current", "page");
 });
 
 // ---------- 5. Accessibility settings ----------
-let settings = JSON.parse(localStorage.getItem("hh_settings")) || { fontSize: 16, dark: false, contrast: false, dyslexia: false };
+const DEFAULT_SETTINGS = { fontSize: 16, dark: false, contrast: false, dyslexia: false };
+const FONT_MIN = 12;
+const FONT_MAX = 22;
+
+// Map each switch to the setting and body class it controls
+const SWITCHES = [
+  { id: "darkSwitch",     key: "dark",     className: "dark" },
+  { id: "contrastSwitch", key: "contrast", className: "high-contrast" },
+  { id: "dyslexiaSwitch", key: "dyslexia", className: "easy-read" }
+];
+
+let settings = { ...DEFAULT_SETTINGS, ...storage.get("settings", {}) };
 
 function applySettings() {
-  document.documentElement.style.fontSize = settings.fontSize + "px";
-  document.body.classList.toggle("dark", settings.dark);
-  document.body.classList.toggle("high-contrast", settings.contrast);
-  document.body.classList.toggle("easy-read", settings.dyslexia);
-
-  document.getElementById("darkSwitch").checked = settings.dark;
-  document.getElementById("contrastSwitch").checked = settings.contrast;
-  document.getElementById("dyslexiaSwitch").checked = settings.dyslexia;
-
-  localStorage.setItem("hh_settings", JSON.stringify(settings));
+  document.documentElement.style.fontSize = `${settings.fontSize}px`;
+  SWITCHES.forEach(({ id, key, className }) => {
+    document.body.classList.toggle(className, settings[key]);
+    $("#" + id).checked = settings[key];
+  });
+  storage.set("settings", settings);
+  document.dispatchEvent(new CustomEvent("settings:change", { detail: settings }));
 }
 
-document.getElementById("textBigger").onclick = () => { if (settings.fontSize < 22) settings.fontSize += 2; applySettings(); };
-document.getElementById("textSmaller").onclick = () => { if (settings.fontSize > 12) settings.fontSize -= 2; applySettings(); };
-document.getElementById("textNormal").onclick = () => { settings.fontSize = 16; applySettings(); };
-document.getElementById("darkSwitch").onchange = e => { settings.dark = e.target.checked; applySettings(); };
-document.getElementById("contrastSwitch").onchange = e => { settings.contrast = e.target.checked; applySettings(); };
-document.getElementById("dyslexiaSwitch").onchange = e => { settings.dyslexia = e.target.checked; applySettings(); };
-document.getElementById("resetSettings").onclick = () => {
-  settings = { fontSize: 16, dark: false, contrast: false, dyslexia: false };
+// One listener for the whole panel (event delegation)
+const panel = $("#a11yPanel");
+
+panel.addEventListener("click", event => {
+  const button = event.target.closest("button[id]");
+  if (!button) return;
+
+  const actions = {
+    textBigger:    () => (settings.fontSize = Math.min(FONT_MAX, settings.fontSize + 2)),
+    textSmaller:   () => (settings.fontSize = Math.max(FONT_MIN, settings.fontSize - 2)),
+    textNormal:    () => (settings.fontSize = DEFAULT_SETTINGS.fontSize),
+    resetSettings: () => (settings = { ...DEFAULT_SETTINGS })
+  };
+
+  if (actions[button.id]) {
+    actions[button.id]();
+    applySettings();
+  }
+});
+
+panel.addEventListener("change", event => {
+  const match = SWITCHES.find(s => s.id === event.target.id);
+  if (!match) return;
+  settings[match.key] = event.target.checked;
   applySettings();
-};
+});
 
 applySettings();
 
 // ---------- 6. Newsletter form ----------
-document.getElementById("newsletterForm").addEventListener("submit", function (e) {
-  e.preventDefault();
-  document.getElementById("newsletterMsg").textContent = "Thanks for subscribing!";
-  this.reset();
+$("#newsletterForm").addEventListener("submit", event => {
+  event.preventDefault();
+  $("#newsletterMsg").textContent = "Thanks for subscribing!";
+  event.target.reset();
 });
 
-// ---------- 7. Back to top button ----------
-const backToTop = document.getElementById("backToTop");
+// ---------- 7. Back to top button (scroll handler limited to once per frame) ----------
+const backToTop = $("#backToTop");
+let ticking = false;
+
 window.addEventListener("scroll", () => {
-  backToTop.classList.toggle("show", window.scrollY > 400);
-});
-backToTop.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+  if (ticking) return;
+  ticking = true;
+  requestAnimationFrame(() => {
+    backToTop.classList.toggle("show", window.scrollY > 400);
+    ticking = false;
+  });
+}, { passive: true });
+
+backToTop.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));

@@ -635,3 +635,39 @@ body.dark select[required]:valid {
   font-weight: 600;
   background: linear-gradient(transparent, rgba(7, 89, 85, 0.95));
 }
+.feature-icon-img {
+  width: 80px;
+  height: 80px;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.18));
+  transition: transform 0.4s ease;
+  animation: iconFloat 3s ease-in-out infinite;
+}
+
+/* Icon lifts and tilts when the card is hovered */
+.feature-card:hover .feature-icon-img {
+  animation: none;
+  transform: translateY(-6px) rotate(-6deg) scale(1.08);
+}
+
+@keyframes iconFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+.feature-icon-img {
+  width: 80px;
+  height: 80px;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.18));
+  transition: transform 0.4s ease;
+  animation: iconFloat 3s ease-in-out infinite;
+}
+
+/* Icon lifts and tilts when the card is hovered */
+.feature-card:hover .feature-icon-img {
+  animation: none;
+  transform: translateY(-6px) rotate(-6deg) scale(1.08);
+}
+
+@keyframes iconFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
