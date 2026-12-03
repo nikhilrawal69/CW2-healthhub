@@ -1,4 +1,7 @@
 
+// =====================================================
+// HealthHub UK - Appointments page (Create, Read, Update, Delete)
+// =====================================================
 
 const form = document.getElementById("apptForm");
 const typeSelect = document.getElementById("apptType");
@@ -7,8 +10,44 @@ const dateInput = document.getElementById("apptDate");
 let editingId = null; // holds the id when editing
 
 // ---------- 1. Fill dropdowns ----------
-typeSelect.innerHTML = APPOINTMENT_TYPES.map(t => `<option>${t}</option>`).join("");
+typeSelect.innerHTML = APPOINTMENT_TYPES.map(t => `<option>${t.name}</option>`).join("");
 serviceSelect.innerHTML = SERVICES.map(s => `<option>${s.name}</option>`).join("");
+
+// ---------- 1b. Appointment type cards ----------
+document.getElementById("typeCards").innerHTML = APPOINTMENT_TYPES.map(t => `
+  <div class="col-sm-6 col-lg-4">
+    <button type="button" class="type-card w-100" data-type="${t.name}">
+      <span class="type-icon" style="background:${t.color}1a; color:${t.color};">
+        <i class="bi ${t.icon}"></i>
+      </span>
+      <span class="text-start">
+        <span class="d-block fw-bold">${t.name}</span>
+        <small class="text-muted"><i class="bi bi-clock"></i> ${t.duration}</small>
+      </span>
+    </button>
+  </div>
+`).join("");
+
+// Show details of the selected type and highlight its card
+function showTypeInfo() {
+  const type = APPOINTMENT_TYPES.find(t => t.name === typeSelect.value);
+  document.getElementById("typeInfo").textContent = type ? type.desc + " (" + type.duration + ")" : "";
+
+  document.querySelectorAll(".type-card").forEach(card => {
+    card.classList.toggle("selected", card.dataset.type === typeSelect.value);
+  });
+}
+
+document.querySelectorAll(".type-card").forEach(card => {
+  card.addEventListener("click", function () {
+    typeSelect.value = this.dataset.type;
+    showTypeInfo();
+    document.getElementById("apptForm").scrollIntoView({ behavior: "smooth" });
+  });
+});
+
+typeSelect.addEventListener("change", showTypeInfo);
+showTypeInfo();
 
 // Stop past dates being picked
 dateInput.min = new Date().toISOString().slice(0, 10);
@@ -74,6 +113,7 @@ function editAppointment(id) {
   dateInput.value = appt.date;
   document.getElementById("apptTime").value = appt.time;
   document.getElementById("apptNotes").value = appt.notes;
+  showTypeInfo();
 
   document.getElementById("formTitle").innerHTML = '<i class="bi bi-pencil-square text-brand"></i> Edit Appointment';
   document.getElementById("submitBtn").textContent = "Save Changes";
@@ -92,6 +132,7 @@ function deleteAppointment(id) {
 function resetForm() {
   editingId = null;
   form.reset();
+  showTypeInfo();
   document.getElementById("patientName").value = localStorage.getItem("hh_name") || "";
   document.getElementById("formTitle").innerHTML = '<i class="bi bi-calendar-plus text-brand"></i> Book Appointment';
   document.getElementById("submitBtn").textContent = "Book Appointment";

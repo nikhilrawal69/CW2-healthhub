@@ -20,6 +20,14 @@
   </section>
 
   <main class="container py-5">
+
+    <!-- Appointment type cards -->
+    <div class="card-box mb-4">
+      <h5 class="fw-bold mb-1"><i class="bi bi-grid text-brand"></i> Choose an Appointment Type</h5>
+      <p class="text-muted mb-3">Click a card to select it in the booking form.</p>
+      <div class="row g-3" id="typeCards"></div>
+    </div>
+
     <div class="row g-4">
 
       <!-- Booking form -->
@@ -32,16 +40,40 @@
           <form id="apptForm">
             <div class="mb-3">
               <label class="form-label" for="patientName">Patient name</label>
-              <input type="text" class="form-control" id="patientName" required>
+              <input type=" text "  class="form-control" placeholder=" Full Name">
             </div>
             <div class="mb-3">
               <label class="form-label" for="apptType">Appointment type</label>
-              <select class="form-select" id="apptType" required></select>
+              <select class="form-select" id="apptType" required>
+                <option value="" disabled selected>-- Select appointment type --</option>
+                <option value="GP consultation">GP consultation</option>
+                <option value="Nurse appointment">Nurse appointment</option>
+                <option value="Blood test">Blood test</option>
+                <option value="Vaccination">Vaccination</option>
+                <option value="Dental check-up">Dental check-up</option>
+                <option value="Eye test">Eye test</option>
+                <option value="Physiotherapy">Physiotherapy</option>
+                <option value="Mental health support">Mental health support</option>
+              </select>
+              <small class="text-muted d-block mt-1" id="typeInfo"></small>
             </div>
-            <div class="mb-3">
-              <label class="form-label" for="apptService">Service / location</label>
-              <select class="form-select" id="apptService" required></select>
-            </div>
+            <<div class="mb-3">
+  <label class="form-label" for="apptService">Service / location</label>
+  <select class="form-select" id="apptService" required>
+    <option value="" disabled selected>-- Select service location --</option>
+    <option value="St Thomas' Hospital">St Thomas' Hospital, London</option>
+    <option value="The Royal London Hospital">The Royal London Hospital, London</option>
+    <option value="Manchester Royal Infirmary">Manchester Royal Infirmary, Manchester</option>
+    <option value="Leeds General Infirmary">Leeds General Infirmary, Leeds</option>
+    <option value="Queen Elizabeth Hospital">Queen Elizabeth Hospital, Birmingham</option>
+    <option value="Bristol Royal Infirmary">Bristol Royal Infirmary, Bristol</option>
+    <option value="Royal Victoria Infirmary">Royal Victoria Infirmary, Newcastle</option>
+    <option value="Royal Liverpool University Hospital, ">Royal Liverpool University Hospital, Liverpool</option>
+    <option value="Northern General Hospital>Northern General Hospital, Sheffield</option>
+    <option value="Nottingham City Hospital">Nottingham City Hospital, Nottingham</option>
+    <option value="Addenbrooke's Hospital">Addenbrooke's Hospital, Cambridge</option>
+  </select>
+</div>
             <div class="row">
               <div class="col-6 mb-3">
                 <label class="form-label" for="apptDate">Date</label>
